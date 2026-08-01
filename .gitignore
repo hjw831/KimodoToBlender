@@ -1,4 +1,7 @@
 __pycache__/
 *.pyc
 CLAUDE.md
-Archive.zip
+*.zip
+dist/
+tests/_artifacts/
+tests/*.log

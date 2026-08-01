@@ -11,24 +11,26 @@ Features:
   • Custom bone-mapping retargeting to any existing rig
   • Constraint-based retargeting with one-click bake
   • Save / load bone mapping presets
+  • First-class support for an external NVIDIA Kimodo checkout/venv
+  • External CPU text-encoder API support for low-VRAM GPUs
 
 Requirements:
   • Blender 4.2+ (tested on 4.x and 5.x)
-  • NVIDIA GPU (CUDA); Kimodo is installed automatically into ~/.kimodo-venv
+  • NVIDIA GPU (CUDA); point the add-on at an existing Kimodo environment
+    or opt into the legacy managed installer
     See: https://github.com/nv-tlabs/kimodo
 
 """
 
 bl_info = {
     "name":        "Kimodo Blender Bridge",
-    "author":      "Lewdineer",
-    "version":     (1, 5, 6),
+    "author":      "Lewdineer; Dershine (derivative maintainer)",
+    "version":     (2, 0, 0),
     "blender":     (4, 2, 0),
     "location":    "View3D › Sidebar (N-Panel) › Kimodo",
-    "description": "Generate human motion with NVIDIA Kimodo AI. "
-                   "Connects to a running Kimodo Gradio instance.",
-    "doc_url":     "https://github.com/nv-tlabs/kimodo",
-    "tracker_url": "https://github.com/nv-tlabs/kimodo/issues",
+    "description": "Generate, constrain and retarget motion with an external NVIDIA Kimodo environment.",
+    "doc_url":     "https://github.com/Dershine/KimodoToBlender",
+    "tracker_url": "https://github.com/Dershine/KimodoToBlender/issues",
     "category":    "Animation",
     "support":     "COMMUNITY",
 }

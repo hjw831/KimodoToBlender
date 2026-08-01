@@ -12,9 +12,12 @@ stderr is left alone (Kimodo/PyTorch logging goes there).
 """
 
 import json
+import inspect
 import os
+import re
 import sys
 import tempfile
+import time
 import traceback
 
 # On Windows with a non-UTF-8 locale (e.g. cp1251 Cyrillic), third-party
@@ -36,8 +39,36 @@ def _out(obj: dict) -> None:
 # Generation
 # ---------------------------------------------------------------------------
 
-def _save_output(output, output_format, model, device, standard_tpose, prefix="kimodo_"):
-    """Save model output dict to a temp file; returns the saved file path."""
+def _allocate_output_path(suffix, prefix, output_dir="", output_name=""):
+    """Create a collision-free temporary or persistent output path."""
+    if not output_dir:
+        fd, path = tempfile.mkstemp(suffix=suffix, prefix=prefix)
+        os.close(fd)
+        return path
+
+    directory = os.path.abspath(os.path.expanduser(os.path.expandvars(output_dir)))
+    os.makedirs(directory, exist_ok=True)
+    raw_name = output_name.strip() if output_name else f"{prefix}{int(time.time())}"
+    stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", raw_name).strip("._") or "kimodo_motion"
+    candidate = os.path.join(directory, stem + suffix)
+    counter = 1
+    while os.path.exists(candidate):
+        candidate = os.path.join(directory, f"{stem}_{counter:03d}{suffix}")
+        counter += 1
+    return candidate
+
+
+def _save_output(
+    output,
+    output_format,
+    model,
+    device,
+    standard_tpose,
+    prefix="kimodo_",
+    output_dir="",
+    output_name="",
+):
+    """Save model output and return its path."""
     import torch
     from kimodo.exports.bvh import save_motion_bvh
     from kimodo.exports.motion_io import save_kimodo_npz
@@ -56,8 +87,9 @@ def _save_output(output, output_format, model, device, standard_tpose, prefix="k
                   "message": "BVH not supported for this model — using NPZ."})
 
     suffix = ".bvh" if can_do_bvh else ".npz"
-    fd, out_path = tempfile.mkstemp(suffix=suffix, prefix=prefix)
-    os.close(fd)
+    out_path = _allocate_output_path(
+        suffix, prefix, output_dir=output_dir, output_name=output_name
+    )
 
     fps = model.fps
     if can_do_bvh:
@@ -77,6 +109,29 @@ def _save_output(output, output_format, model, device, standard_tpose, prefix="k
         save_kimodo_npz(out_path, single)
 
     return out_path
+
+
+def _invoke_model(model, prompts, num_frames, **kwargs):
+    """Call official or forked Kimodo without passing unsupported keywords."""
+    try:
+        signature = inspect.signature(model.__call__)
+        accepts_var_kw = any(
+            p.kind == inspect.Parameter.VAR_KEYWORD
+            for p in signature.parameters.values()
+        )
+        if not accepts_var_kw:
+            supported = set(signature.parameters)
+            removed = sorted(key for key in kwargs if key not in supported)
+            for key in removed:
+                kwargs.pop(key, None)
+            if removed:
+                _out({
+                    "status": "progress",
+                    "message": "Kimodo API compatibility: omitted " + ", ".join(removed),
+                })
+    except (TypeError, ValueError):
+        pass
+    return model(prompts, num_frames, **kwargs)
 
 
 def _load_constraints(constraints_json, model):
@@ -113,6 +168,8 @@ def _generate(req: dict, model, device: str) -> None:
     constraints_json   = req.get("constraints_json")  # JSON string or None
     diffusion_steps    = int(req.get("diffusion_steps", 100))
     standard_tpose     = bool(req.get("bvh_standard_tpose", False))
+    output_dir         = str(req.get("output_dir", "") or "")
+    output_name        = str(req.get("output_name", "") or "")
 
     # Normalise prompt
     text = prompt.strip()
@@ -149,7 +206,8 @@ def _generate(req: dict, model, device: str) -> None:
     _out({"status": "progress",
           "message": f"Running diffusion ({diffusion_steps} steps)…"})
 
-    output = model(
+    output = _invoke_model(
+        model,
         [text],
         [num_frames],
         constraint_lst=constraint_lst,
@@ -162,7 +220,15 @@ def _generate(req: dict, model, device: str) -> None:
     )
 
     _out({"status": "progress", "message": "Saving output file…"})
-    out_path = _save_output(output, output_format, model, device, standard_tpose)
+    out_path = _save_output(
+        output,
+        output_format,
+        model,
+        device,
+        standard_tpose,
+        output_dir=output_dir,
+        output_name=output_name,
+    )
     _out({"status": "done", "path": out_path})
 
 
@@ -178,6 +244,8 @@ def _generate_multi(req: dict, model, device: str) -> None:
     diffusion_steps = int(req.get("diffusion_steps", 100))
     standard_tpose = bool(req.get("bvh_standard_tpose", False))
     num_transition_frames = int(req.get("num_transition_frames", 5))
+    output_dir = str(req.get("output_dir", "") or "")
+    output_name = str(req.get("output_name", "") or "")
 
     if not prompts or not durations or len(prompts) != len(durations):
         _out({"status": "error",
@@ -221,7 +289,8 @@ def _generate_multi(req: dict, model, device: str) -> None:
     _out({"status": "progress",
           "message": f"Running multi-prompt diffusion ({n} segments, {diffusion_steps} steps)…"})
 
-    output = model(
+    output = _invoke_model(
+        model,
         texts,
         num_frames_list,
         constraint_lst=constraint_lst,
@@ -235,8 +304,16 @@ def _generate_multi(req: dict, model, device: str) -> None:
     )
 
     _out({"status": "progress", "message": "Saving combined output file…"})
-    out_path = _save_output(output, output_format, model, device, standard_tpose,
-                            prefix="kimodo_multi_")
+    out_path = _save_output(
+        output,
+        output_format,
+        model,
+        device,
+        standard_tpose,
+        prefix="kimodo_multi_",
+        output_dir=output_dir,
+        output_name=output_name,
+    )
     _out({"status": "done", "path": out_path})
 
 
@@ -247,8 +324,8 @@ def _generate_multi(req: dict, model, device: str) -> None:
 def main() -> None:
     import argparse
     parser = argparse.ArgumentParser(description="Kimodo Blender Bridge Server")
-    parser.add_argument("--model",  default="Kimodo-SOMA-RP-v1",
-                        help="Kimodo model name (e.g. Kimodo-SOMA-RP-v1)")
+    parser.add_argument("--model", default="Kimodo-SOMA-RP-v1.1",
+                        help="Kimodo model name (e.g. Kimodo-SOMA-RP-v1.1)")
     parser.add_argument("--device", default=None,
                         help="Compute device override (e.g. cuda:0, cpu)")
     parser.add_argument("--offload", action="store_true",
@@ -277,7 +354,8 @@ def main() -> None:
         model.model_name = args.model
         model.offload_enabled = bool(args.offload)
         
-        if args.offload:
+        encoder_mode = os.environ.get("TEXT_ENCODER_MODE", "auto").lower()
+        if args.offload and encoder_mode != "api":
             try:
                 from kimodo.demo.memory_manager import manager as memory_manager
                 from kimodo.demo.embedding_cache import CachedTextEncoder
@@ -289,6 +367,11 @@ def main() -> None:
                     model.text_encoder = CachedTextEncoder(model.text_encoder, model_name=args.model)
             except Exception as exc:
                 print(f"[Bridge Server] Warning setting up MemoryManager: {exc}", file=sys.stderr)
+        elif args.offload and encoder_mode == "api":
+            print(
+                "[Bridge Server] MemoryManager offload skipped: external text encoder API is active.",
+                file=sys.stderr,
+            )
     except Exception as exc:
         _out({"status": "error",
               "message": f"Model load failed: {exc}\n{traceback.format_exc()}"})

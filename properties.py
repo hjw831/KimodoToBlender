@@ -271,6 +271,15 @@ class KIMODO_SceneSettings(PropertyGroup):
     """Stored on bpy.context.scene.kimodo — all per-scene settings."""
 
     # --- Connection (subprocess bridge) ---
+    installation_mode: EnumProperty(
+        name="Kimodo Installation",
+        description="Use an existing Kimodo environment or the optional managed environment",
+        items=[
+            ("EXTERNAL", "External", "Use an existing NVIDIA Kimodo venv/conda environment"),
+            ("MANAGED", "Managed", "Use the add-on's optional managed environment"),
+        ],
+        default="EXTERNAL",
+    )
     show_advanced_connection: BoolProperty(
         name="Advanced",
         description=(
@@ -288,21 +297,70 @@ class KIMODO_SceneSettings(PropertyGroup):
         default="",
         subtype='FILE_PATH',
     )
-    kimodo_model: EnumProperty(
+    kimodo_root: StringProperty(
+        name="Kimodo Root",
+        description="Optional root of an NVIDIA Kimodo source checkout; added to PYTHONPATH",
+        default="",
+        subtype='DIR_PATH',
+    )
+    hf_home: StringProperty(
+        name="Hugging Face Cache",
+        description="HF_HOME containing model downloads; leave blank for the user-wide cache",
+        default="",
+        subtype='DIR_PATH',
+    )
+    kimodo_model: StringProperty(
         name="Model",
-        description="Kimodo model to load into the bridge process",
+        description="Kimodo registry/model name; SOMA RP models support BVH",
+        default="Kimodo-SOMA-RP-v1.1",
+    )
+    compute_device: StringProperty(
+        name="Compute Device",
+        description="Torch device used by the motion model, usually cuda:0",
+        default="cuda:0",
+    )
+    text_encoder_mode: EnumProperty(
+        name="Text Encoder",
+        description="How Kimodo obtains LLM2Vec text embeddings",
         items=[
-            ("Kimodo-SOMA-RP-v1",  "Kimodo SOMA",   "Standard human SOMA skeleton (recommended)"),
-            ("Kimodo-SMPLX-RP-v1", "Kimodo SMPL-X (Unsupported atm)", "Extended body with hands and face"),
-            ("Kimodo-G1-RP-v1",    "Kimodo G1 (Unsupported atm)",     "Unitree G1 robot skeleton"),
+            ("api", "External API", "Connect to kimodo_textencoder over HTTP; recommended for 8 GB GPUs"),
+            ("local", "Local", "Load the text encoder inside the bridge process"),
+            ("auto", "Auto", "Let Kimodo choose API or local mode"),
         ],
-        default="Kimodo-SOMA-RP-v1",
+        default="api",
+    )
+    text_encoder_url: StringProperty(
+        name="Encoder URL",
+        description="URL of the external kimodo_textencoder service",
+        default="http://127.0.0.1:9550/",
+    )
+    text_encoder_device: EnumProperty(
+        name="Encoder Device",
+        description="Device for a locally launched text encoder",
+        items=[
+            ("cpu", "CPU", "Keep Llama/LLM2Vec off the GPU"),
+            ("cuda:0", "CUDA 0", "Load the text encoder on the first NVIDIA GPU"),
+            ("auto", "Auto", "Let Kimodo choose"),
+        ],
+        default="cpu",
+    )
+    local_cache: BoolProperty(
+        name="Prefer Local Cache",
+        description="Tell Kimodo to prefer already downloaded assets",
+        default=True,
+    )
+    offline_mode: BoolProperty(
+        name="Strict Offline Mode",
+        description="Disallow Hugging Face network access; requires every selected model to be cached",
+        default=False,
     )
     use_offload: BoolProperty(
         name="Enable Memory Offload",
         description="Enable CPU/RAM/VRAM offloading for low-memory GPUs (e.g. <= 8GB)",
-        default=True,
+        default=False,
     )
+    validation_status: StringProperty(name="Environment Check", default="Not checked")
+    validation_report: StringProperty(name="Environment Report", default="")
     connection_status: StringProperty(
         name="Status",
         default="Not started",
@@ -329,8 +387,15 @@ class KIMODO_SceneSettings(PropertyGroup):
         description="Length of the generated motion in seconds",
         default=5.0,
         min=1.0,
-        max=30.0,
+        max=10.0,
         step=50,
+    )
+    diffusion_steps: IntProperty(
+        name="Diffusion Steps",
+        description="Denoising iterations; 30-50 for previews and 100 for final candidates",
+        default=50,
+        min=1,
+        max=500,
     )
     seed: IntProperty(
         name="Seed",
@@ -364,6 +429,22 @@ class KIMODO_SceneSettings(PropertyGroup):
         name="Use Standard T-Pose",
         description="Export BVH with standard T-pose rest pose instead of BONES-SEED pose (SOMA models only)",
         default=True,
+    )
+    keep_generated_files: BoolProperty(
+        name="Keep Generated Files",
+        description="Store generated BVH/NPZ in the output directory instead of the system temp folder",
+        default=True,
+    )
+    output_directory: StringProperty(
+        name="Output Directory",
+        description="Directory for persistent BVH/NPZ; // is relative to the current .blend",
+        default="//kimodo_generated",
+        subtype='DIR_PATH',
+    )
+    output_name: StringProperty(
+        name="Output Name",
+        description="Base name for generated assets; seed and collision suffixes are added automatically",
+        default="kimodo_motion",
     )
     reuse_armature: PointerProperty(
         name="Reuse Armature",

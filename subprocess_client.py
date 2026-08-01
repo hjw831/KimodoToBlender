@@ -26,6 +26,8 @@ import subprocess
 import threading
 import time
 
+from .bridge_config import build_external_environment
+
 
 # ---------------------------------------------------------------------------
 # Module-level process state (one bridge process per Blender session)
@@ -85,7 +87,13 @@ def _read_stdout(pipe, q: "queue.Queue") -> None:
 # Public API
 # ---------------------------------------------------------------------------
 
-def start(python_exe: str, model_name: str, use_offload: bool = False, progress_callback=None) -> "tuple[bool, str]":
+def start(
+    python_exe: str,
+    model_name: str,
+    use_offload: bool = False,
+    bridge_options: "dict | None" = None,
+    progress_callback=None,
+) -> "tuple[bool, str]":
     """
     Launch bridge_server.py and block until the model reports ready.
     Must be called from a background thread — model loading takes 1-3 min.
@@ -120,7 +128,11 @@ def start(python_exe: str, model_name: str, use_offload: bool = False, progress_
         _status = "Launching…"
 
         try:
+            options = bridge_options or {}
             cmd = [python, bridge, "--model", model_name]
+            device = str(options.get("compute_device", "") or "").strip()
+            if device:
+                cmd.extend(["--device", device])
             if use_offload:
                 cmd.append("--offload")
             _proc = subprocess.Popen(
@@ -132,7 +144,7 @@ def start(python_exe: str, model_name: str, use_offload: bool = False, progress_
                 encoding="utf-8",
                 errors="replace",
                 bufsize=1,      # line-buffered
-                env=_bridge_env(python),
+                env=_bridge_env(python, options),
                 **_NO_WINDOW,
             )
         except FileNotFoundError:
@@ -339,6 +351,8 @@ def generate_motion(
     constraints_json: "str | None" = None,
     diffusion_steps: int = 100,
     bvh_standard_tpose: bool = False,
+    output_dir: str = "",
+    output_name: str = "",
     progress_callback=None,
 ) -> "tuple[bool, str]":
     """
@@ -358,6 +372,8 @@ def generate_motion(
         "constraints_json": constraints_json,
         "diffusion_steps": diffusion_steps,
         "bvh_standard_tpose": bvh_standard_tpose,
+        "output_dir": output_dir,
+        "output_name": output_name,
     }
 
     err = _begin_request(req)
@@ -378,6 +394,8 @@ def generate_motion_multi(
     bvh_standard_tpose: bool = False,
     progress_callback=None,
     seeds: "list[int] | None" = None,
+    output_dir: str = "",
+    output_name: str = "",
 ) -> "tuple[bool, str]":
     """
     Generate a single continuous motion from multiple prompts in one model call.
@@ -399,6 +417,8 @@ def generate_motion_multi(
         "diffusion_steps": diffusion_steps,
         "num_transition_frames": num_transition_frames,
         "bvh_standard_tpose": bvh_standard_tpose,
+        "output_dir": output_dir,
+        "output_name": output_name,
     }
 
     err = _begin_request(req)
@@ -412,7 +432,7 @@ def generate_motion_multi(
 # Bridge environment
 # ---------------------------------------------------------------------------
 
-def _bridge_env(python_exe: str) -> dict:
+def _bridge_env(python_exe: str, options: "dict | None" = None) -> dict:
     """
     Build the environment dict for the bridge subprocess.
     When the managed venv is in use and its LLM2Vec model has been downloaded,
@@ -420,7 +440,7 @@ def _bridge_env(python_exe: str) -> dict:
     internet (load_model calls snapshot_download unconditionally; the weights
     were pre-downloaded into the HF cache by the installer).
     """
-    env = os.environ.copy()
+    env = build_external_environment(os.environ, options or {})
     try:
         from . import setup_operator as _so
         is_kimodo = _so.is_kimodo_venv(python_exe)
@@ -439,6 +459,57 @@ def _bridge_env(python_exe: str) -> dict:
         env["HF_HUB_OFFLINE"]        = "1"
 
     return env
+
+
+def validate_environment(
+    python_exe: str,
+    model_name: str,
+    bridge_options: "dict | None" = None,
+    timeout: float = 60.0,
+) -> "tuple[bool, dict]":
+    """Run the standalone environment probe under the selected Python.
+
+    The probe deliberately does not load model weights.  It verifies imports,
+    CUDA, cache placement and (when selected) text-encoder API reachability.
+    """
+    python = _resolve_python(python_exe)
+    probe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "environment_probe.py")
+    options = bridge_options or {}
+    cmd = [
+        python,
+        probe,
+        "--model",
+        model_name,
+        "--device",
+        str(options.get("compute_device", "cuda:0") or "cuda:0"),
+    ]
+    try:
+        completed = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            env=_bridge_env(python, options),
+            **_NO_WINDOW,
+        )
+    except Exception as exc:
+        return False, {"ok": False, "errors": [str(exc)], "warnings": []}
+
+    lines = [line.strip() for line in completed.stdout.splitlines() if line.strip()]
+    if not lines:
+        error = completed.stderr.strip() or f"Probe exited with code {completed.returncode}"
+        return False, {"ok": False, "errors": [error], "warnings": []}
+    try:
+        result = json.loads(lines[-1])
+    except json.JSONDecodeError:
+        return False, {
+            "ok": False,
+            "errors": ["Environment probe returned invalid JSON", completed.stdout[-2000:]],
+            "warnings": [],
+        }
+    return bool(result.get("ok")), result
 
 
 # ---------------------------------------------------------------------------

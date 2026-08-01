@@ -1,0 +1,26 @@
+Kimodo Blender Bridge — derivative-work notice
+
+This repository is a modified derivative of the original Kimodo Blender Bridge
+add-on by Lewdineer and its contributors:
+
+  https://github.com/lewdineer/Kimodo_Blender_Bridge
+
+The local derivative began from upstream commit
+7cc06bfa1b9217f700d7be97a1ee36550e3e4cb0. Original copyright notices are
+preserved. Modifications in this repository are Copyright (C) 2026 Dershine
+and contributors.
+
+Notable derivative changes include support for connecting Blender to an
+existing official NVIDIA Kimodo installation, environment diagnostics,
+low-VRAM external text-encoder support, durable output settings, tests, and
+expanded documentation.
+
+NVIDIA Kimodo is a separate upstream project:
+
+  https://github.com/nv-tlabs/kimodo
+
+No NVIDIA Kimodo model weights are included or redistributed here. The
+upstream Kimodo code, model licenses, and gated-model terms continue to apply.
+
+This derivative remains licensed under GPL-2.0-or-later, in accordance with
+the original add-on's license declaration.

@@ -1,5 +1,39 @@
 # Changelog
 
+## [2.0.0] - 2026-08-01
+
+### Attribution
+- This release is a derivative of [Kimodo Blender Bridge by Lewdineer and
+  contributors](https://github.com/lewdineer/Kimodo_Blender_Bridge), based on
+  upstream commit `7cc06bfa1b9217f700d7be97a1ee36550e3e4cb0`. See `NOTICE`.
+
+### Added
+- First-class **External Kimodo** connection mode for existing NVIDIA Kimodo
+  source checkouts, venvs and conda environments.
+- Explicit Kimodo root, `HF_HOME`, compute device, text-encoder mode/URL/device,
+  local-cache and strict-offline configuration.
+- `Validate Environment` diagnostic for Python, Kimodo imports, PyTorch/CUDA,
+  selected model cache and external text-encoder reachability.
+- Persistent, collision-safe BVH/NPZ output directories and asset names.
+- Pure-Python environment helpers and a standalone environment probe.
+
+### Changed
+- External NVIDIA Kimodo is now the default; the managed Aero-Ex installer is
+  retained as an optional legacy path.
+- Default SOMA model is `Kimodo-SOMA-RP-v1.1` and model names are no longer
+  limited to a hard-coded enum.
+- Bridge subprocesses receive their complete environment explicitly, so Blender
+  does not need to be launched from a specially configured terminal.
+- MemoryManager offload is skipped when an external text-encoder API is active.
+- Quick and multi-segment generation expose diffusion steps and durable outputs.
+
+### Fixed
+- Multi-prompt generation now detects the model call signature and omits fork-
+  specific arguments such as `seeds` when the official NVIDIA API does not
+  support them.
+- External source checkouts can be added to `PYTHONPATH` without installing a
+  second Kimodo copy.
+
 ## [1.5.6] — 2026-07-06
 
 ### Added

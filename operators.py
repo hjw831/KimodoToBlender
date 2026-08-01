@@ -164,9 +164,69 @@ def _reset_start_state():
     _start_state.update(running=False, done=False, success=False, message="")
 
 
+def _bridge_options(settings) -> dict:
+    """Snapshot Blender properties into a thread-safe plain dictionary."""
+    external = settings.installation_mode == "EXTERNAL"
+    return {
+        "kimodo_root": settings.kimodo_root if external else "",
+        "hf_home": settings.hf_home if external else "",
+        "text_encoder_mode": settings.text_encoder_mode if external else "local",
+        "text_encoder_url": settings.text_encoder_url,
+        "text_encoder_device": settings.text_encoder_device,
+        "compute_device": settings.compute_device,
+        "local_cache": settings.local_cache,
+        "offline_mode": settings.offline_mode,
+    }
+
+
+def _output_settings(settings, seed: int, label: str = "") -> "tuple[str, str]":
+    if not settings.keep_generated_files:
+        return "", ""
+    output_dir = bpy.path.abspath(settings.output_directory).strip()
+    base = settings.output_name.strip() or "kimodo_motion"
+    if label:
+        base = f"{base}_{label}"
+    return output_dir, f"{base}_seed{seed}"
+
+
 # ---------------------------------------------------------------------------
 # Connection operators
 # ---------------------------------------------------------------------------
+
+class KIMODO_OT_ValidateEnvironment(Operator):
+    """Validate an external Kimodo environment without loading model weights"""
+    bl_idname = "kimodo.validate_environment"
+    bl_label = "Validate Kimodo Environment"
+
+    def execute(self, context):
+        s = context.scene.kimodo
+        python_hint = (s.python_executable or "").strip()
+        if not python_hint:
+            self.report({'ERROR'}, "Choose the external Kimodo Python executable first.")
+            return {'CANCELLED'}
+
+        s.validation_status = "Checking…"
+        ok, report = sc.validate_environment(
+            python_hint,
+            s.kimodo_model.strip(),
+            bridge_options=_bridge_options(s),
+        )
+        s.validation_report = json.dumps(report, ensure_ascii=False, indent=2)
+        print("[Kimodo Environment]\n" + s.validation_report, flush=True)
+
+        warnings = report.get("warnings", [])
+        if ok:
+            cuda = report.get("cuda_device", report.get("device", "unknown device"))
+            suffix = f"; {len(warnings)} warning(s)" if warnings else ""
+            s.validation_status = f"Ready — {cuda}{suffix}"
+            self.report({'INFO'}, s.validation_status)
+            return {'FINISHED'}
+
+        errors = report.get("errors", [])
+        summary = errors[0] if errors else "Environment check failed"
+        s.validation_status = f"Error — {summary}"
+        self.report({'ERROR'}, summary)
+        return {'CANCELLED'}
 
 class KIMODO_OT_StartKimodo(Operator):
     """Load the Kimodo model in the background and keep it ready for generation"""
@@ -176,11 +236,17 @@ class KIMODO_OT_StartKimodo(Operator):
     _timer  = None
     _thread = None
 
-    def _run_start(self, python_exe: str, model_name: str, use_offload: bool):
+    def _run_start(self, python_exe: str, model_name: str, use_offload: bool, bridge_options: dict):
         def progress(msg):
             _start_state["message"] = msg
 
-        success, msg = sc.start(python_exe, model_name, use_offload=use_offload, progress_callback=progress)
+        success, msg = sc.start(
+            python_exe,
+            model_name,
+            use_offload=use_offload,
+            bridge_options=bridge_options,
+            progress_callback=progress,
+        )
         _start_state["success"] = success
         _start_state["message"] = msg
         _start_state["done"]    = True
@@ -193,6 +259,20 @@ class KIMODO_OT_StartKimodo(Operator):
             self.report({'INFO'}, "Kimodo is already running.")
             return {'CANCELLED'}
 
+        if s.installation_mode == "EXTERNAL" and s.text_encoder_mode == "api":
+            try:
+                import urllib.request
+                with urllib.request.urlopen(s.text_encoder_url.strip(), timeout=3) as response:
+                    if response.status >= 500:
+                        raise RuntimeError(f"HTTP {response.status}")
+            except Exception as exc:
+                s.connection_status = "Error — text encoder API is not reachable"
+                self.report(
+                    {'ERROR'},
+                    f"Start kimodo_textencoder first ({s.text_encoder_url}): {exc}",
+                )
+                return {'CANCELLED'}
+
         _reset_start_state()
         _start_state["running"] = True
         s.is_connected      = False
@@ -202,15 +282,23 @@ class KIMODO_OT_StartKimodo(Operator):
         # explicit path, fall back to the remembered managed-venv location
         # (addon preference) so a fresh scene still finds the install.
         python_hint = (s.python_executable or "").strip()
-        if not python_hint:
+        if s.installation_mode == "MANAGED" and not python_hint:
             try:
                 python_hint = so.managed_python()
             except Exception:
                 python_hint = ""
+        if not python_hint:
+            s.connection_status = "Error — choose a Kimodo Python executable"
+            _start_state["running"] = False
+            self.report({'ERROR'}, "Choose the Kimodo Python executable first.")
+            return {'CANCELLED'}
+
+        options = _bridge_options(s)
+        use_offload = s.use_offload and options["text_encoder_mode"] != "api"
 
         self._thread = threading.Thread(
             target=self._run_start,
-            args=(python_hint, s.kimodo_model, s.use_offload),
+            args=(python_hint, s.kimodo_model.strip(), use_offload, options),
             daemon=True,
         )
         self._thread.start()
@@ -281,7 +369,10 @@ class KIMODO_OT_Generate(Operator):
     _timer = None
     _thread = None
 
-    def _run_generation(self, prompt, duration, seed, fmt, constraints_json=None, bvh_standard_tpose=False):
+    def _run_generation(
+        self, prompt, duration, seed, fmt, constraints_json,
+        bvh_standard_tpose, diffusion_steps, output_dir, output_name,
+    ):
         """Runs in background thread."""
         def progress_cb(msg):
             _generation_state["progress"] = msg
@@ -292,7 +383,10 @@ class KIMODO_OT_Generate(Operator):
             seed=seed,
             output_format=fmt,
             constraints_json=constraints_json,
+            diffusion_steps=diffusion_steps,
             bvh_standard_tpose=bvh_standard_tpose,
+            output_dir=output_dir,
+            output_name=output_name,
             progress_callback=progress_cb,
         )
         _generation_state["success"] = success
@@ -337,6 +431,7 @@ class KIMODO_OT_Generate(Operator):
             except Exception as e:
                 self.report({'WARNING'}, f"Constraint build failed (generating without): {e}")
 
+        output_dir, output_name = _output_settings(s, seed)
         self._thread = threading.Thread(
             target=self._run_generation,
             args=(
@@ -346,6 +441,9 @@ class KIMODO_OT_Generate(Operator):
                 s.output_format,
                 constraints_json,
                 s.bvh_standard_tpose,
+                s.diffusion_steps,
+                output_dir,
+                output_name,
             ),
             daemon=True,
         )
@@ -1075,9 +1173,13 @@ class KIMODO_OT_GenerateSegment(Operator):
         s.generation_progress = f"Generating: {seg.prompt[:40]}…"
         s.generating_segment_index = self._target_segment_idx
 
+        output_dir, output_name = _output_settings(s, seed, label="segment")
         self._thread = threading.Thread(
             target=self._run_generation,
-            args=(seg.prompt, duration, seed, s.output_format, constraints_json, s.bvh_standard_tpose),
+            args=(
+                seg.prompt, duration, seed, s.output_format, constraints_json,
+                s.bvh_standard_tpose, s.diffusion_steps, output_dir, output_name,
+            ),
             daemon=True,
         )
         self._thread.start()
@@ -1087,7 +1189,10 @@ class KIMODO_OT_GenerateSegment(Operator):
         wm.modal_handler_add(self)
         return {'RUNNING_MODAL'}
 
-    def _run_generation(self, prompt, duration, seed, fmt, constraints_json, bvh_standard_tpose):
+    def _run_generation(
+        self, prompt, duration, seed, fmt, constraints_json,
+        bvh_standard_tpose, diffusion_steps, output_dir, output_name,
+    ):
         def progress_cb(msg):
             _generation_state["progress"] = msg
 
@@ -1097,7 +1202,10 @@ class KIMODO_OT_GenerateSegment(Operator):
             seed=seed,
             output_format=fmt,
             constraints_json=constraints_json,
+            diffusion_steps=diffusion_steps,
             bvh_standard_tpose=bvh_standard_tpose,
+            output_dir=output_dir,
+            output_name=output_name,
             progress_callback=progress_cb,
         )
         _generation_state["success"] = success
@@ -1269,10 +1377,12 @@ class KIMODO_OT_GenerateAllSegments(Operator):
 
         num_transition_frames = s.num_transition_frames
 
+        output_dir, output_name = _output_settings(s, seed, label="multi")
         self._thread = threading.Thread(
             target=self._run_all,
             args=(prompts, durations, seed, s.output_format,
-                  constraints_json, s.bvh_standard_tpose, num_transition_frames, seeds),
+                  constraints_json, s.bvh_standard_tpose, num_transition_frames,
+                  seeds, s.diffusion_steps, output_dir, output_name),
             daemon=True,
         )
         self._thread.start()
@@ -1282,8 +1392,11 @@ class KIMODO_OT_GenerateAllSegments(Operator):
         wm.modal_handler_add(self)
         return {'RUNNING_MODAL'}
 
-    def _run_all(self, prompts, durations, seed, fmt, constraints_json, bvh_standard_tpose,
-                 num_transition_frames=5, seeds=None):
+    def _run_all(
+        self, prompts, durations, seed, fmt, constraints_json,
+        bvh_standard_tpose, num_transition_frames=5, seeds=None,
+        diffusion_steps=100, output_dir="", output_name="",
+    ):
         def progress_cb(msg):
             _generation_state["progress"] = msg
 
@@ -1293,10 +1406,13 @@ class KIMODO_OT_GenerateAllSegments(Operator):
             seed=seed,
             output_format=fmt,
             constraints_json=constraints_json,
+            diffusion_steps=diffusion_steps,
             bvh_standard_tpose=bvh_standard_tpose,
             num_transition_frames=num_transition_frames,
             progress_callback=progress_cb,
             seeds=seeds,
+            output_dir=output_dir,
+            output_name=output_name,
         )
         _generation_state["success"] = success
         _generation_state["result"]  = result
@@ -2103,14 +2219,23 @@ class KIMODO_OT_GenerateVariations(Operator):
         _reset_state()
         _generation_state["running"] = True
 
+        output_dir, output_name = _output_settings(
+            s, seed, label=f"variation_{var_num:02d}"
+        )
         self._thread = threading.Thread(
             target=self._run_one,
-            args=(s.prompt, s.duration, seed, s.output_format, s.bvh_standard_tpose),
+            args=(
+                s.prompt, s.duration, seed, s.output_format,
+                s.bvh_standard_tpose, s.diffusion_steps, output_dir, output_name,
+            ),
             daemon=True,
         )
         self._thread.start()
 
-    def _run_one(self, prompt, duration, seed, fmt, bvh_standard_tpose):
+    def _run_one(
+        self, prompt, duration, seed, fmt, bvh_standard_tpose,
+        diffusion_steps, output_dir, output_name,
+    ):
         def progress_cb(msg):
             _generation_state["progress"] = msg
 
@@ -2120,7 +2245,10 @@ class KIMODO_OT_GenerateVariations(Operator):
             seed=seed,
             output_format=fmt,
             constraints_json=None,
+            diffusion_steps=diffusion_steps,
             bvh_standard_tpose=bvh_standard_tpose,
+            output_dir=output_dir,
+            output_name=output_name,
             progress_callback=progress_cb,
         )
         _generation_state["success"] = success
@@ -2222,6 +2350,7 @@ class KIMODO_OT_GenerateVariations(Operator):
 # ---------------------------------------------------------------------------
 
 _classes = [
+    KIMODO_OT_ValidateEnvironment,
     KIMODO_OT_StartKimodo,
     KIMODO_OT_StopKimodo,
     KIMODO_OT_Generate,

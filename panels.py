@@ -113,6 +113,12 @@ class KIMODO_PT_Connection(KIMODO_PanelBase, Panel):
 
         running = s.is_connected
 
+        layout.prop(s, "installation_mode", expand=True)
+        layout.separator(factor=0.5)
+        if s.installation_mode == "EXTERNAL":
+            self._draw_external(layout, context, s, running)
+            return
+
         # --- Auto-install section ---
         from . import setup_operator as so
 
@@ -252,6 +258,58 @@ class KIMODO_PT_Connection(KIMODO_PanelBase, Panel):
             row = layout.row()
             row.alignment = 'RIGHT'
             row.operator("kimodo.reset_venv", text="Delete Venv", icon='TRASH', emboss=False)
+
+    def _draw_external(self, layout, context, s, running):
+        box = layout.box()
+        box.label(text="External NVIDIA Kimodo", icon='CONSOLE')
+        col = box.column(align=True)
+        col.enabled = not running
+        col.label(text="Kimodo Python / venv:")
+        col.prop(s, "python_executable", text="")
+        col.label(text="Kimodo source root (optional):")
+        col.prop(s, "kimodo_root", text="")
+        col.label(text="Hugging Face cache (HF_HOME):")
+        col.prop(s, "hf_home", text="")
+
+        row = box.row(align=True)
+        row.operator("kimodo.validate_environment", text="Validate Environment", icon='CHECKMARK')
+        row.enabled = not running
+        if s.validation_status != "Not checked":
+            icon = 'CHECKMARK' if s.validation_status.startswith("Ready") else 'ERROR'
+            box.label(text=s.validation_status, icon=icon)
+
+        layout.separator(factor=0.5)
+        model_box = layout.box()
+        model_box.label(text="Model Process", icon='ARMATURE_DATA')
+        col = model_box.column(align=True)
+        col.enabled = not running
+        col.prop(s, "kimodo_model")
+        col.prop(s, "compute_device")
+        col.prop(s, "text_encoder_mode")
+        if s.text_encoder_mode == "api":
+            col.prop(s, "text_encoder_url")
+            col.label(text="Start kimodo_textencoder before Start Kimodo", icon='INFO')
+        else:
+            col.prop(s, "text_encoder_device")
+            col.prop(s, "use_offload")
+        row = col.row(align=True)
+        row.prop(s, "local_cache")
+        row.prop(s, "offline_mode")
+
+        layout.separator(factor=0.5)
+        if running:
+            layout.operator("kimodo.stop_kimodo", text="Stop Kimodo", icon='CANCEL')
+        else:
+            layout.operator("kimodo.start_kimodo", text="Start Kimodo", icon='PLAY')
+
+        status_row = layout.row()
+        if running:
+            status_row.label(text=s.connection_status, icon='CHECKMARK')
+        elif s.connection_status in ("Not started", "Stopped"):
+            status_row.label(text=s.connection_status, icon='RADIOBUT_OFF')
+        else:
+            is_err = s.connection_status.startswith(("Failed", "Error"))
+            status_row.label(text=s.connection_status, icon='ERROR' if is_err else 'TIME')
 
     def _draw_advanced(self, box, context, s, show_python=False):
         """Collapsible Advanced overrides: Python path, HF token, install location.
@@ -401,7 +459,15 @@ class KIMODO_PT_Segments(KIMODO_PanelBase, Panel):
         layout.separator()
 
         # --- Generate buttons ---
+        row = layout.row(align=True)
+        row.prop(s, "output_format", expand=True)
         layout.prop(s, "bvh_standard_tpose", icon='ARMATURE_DATA')
+        layout.prop(s, "diffusion_steps")
+        output_box = layout.box()
+        output_box.prop(s, "keep_generated_files")
+        if s.keep_generated_files:
+            output_box.prop(s, "output_directory")
+            output_box.prop(s, "output_name")
 
         # Reuse armature eyedropper + auto-pick button
         reuse_row = layout.row(align=True)
@@ -460,6 +526,7 @@ class KIMODO_PT_Generate(KIMODO_PanelBase, Panel):
 
         # Duration + Seed
         layout.prop(s, "duration", slider=True)
+        layout.prop(s, "diffusion_steps")
         seed_row = layout.row(align=True)
         seed_field = seed_row.row(align=True)
         seed_field.enabled = s.seed_mode != 'RANDOM'
@@ -476,6 +543,12 @@ class KIMODO_PT_Generate(KIMODO_PanelBase, Panel):
         # BVH T-pose option (only show for BVH format)
         if s.output_format == "bvh":
             layout.prop(s, "bvh_standard_tpose", icon='ARMATURE_DATA')
+
+        output_box = layout.box()
+        output_box.prop(s, "keep_generated_files")
+        if s.keep_generated_files:
+            output_box.prop(s, "output_directory")
+            output_box.prop(s, "output_name")
 
         layout.separator()
 
@@ -798,20 +871,18 @@ class KIMODO_PT_Help(KIMODO_PanelBase, Panel):
         col = layout.column(align=True)
         col.label(text="Quick Start:", icon='QUESTION')
         col.separator()
-        col.label(text="1. Click 'Install Kimodo (Auto)' in the Connection panel")
-        col.label(text="   (or point Kimodo Python at your own venv)")
-        col.label(text="2. Start Kimodo")
+        col.label(text="1. Select External and choose your Kimodo Python")
+        col.label(text="2. Configure HF_HOME and the text encoder")
+        col.label(text="3. Validate Environment, then Start Kimodo")
         col.label(text="   (model loads once, stays loaded)")
         col.separator()
-        col.label(text="3. Enter prompt → Generate Motion")
-        col.label(text="4. In Retarget tab, Pick source + target rigs")
-        col.label(text="5. Auto-Match → Apply Constraints")
-        col.label(text="6. If it does not match, manually add your control bones")
-        col.label(text="7. Click Apply Constraints")
-        col.label(text="8. Bake when satisfied")
+        col.label(text="4. Enter prompt → Generate Motion")
+        col.label(text="5. Pick source + target rigs in Retarget")
+        col.label(text="6. Auto-Match → review → Apply Constraints")
+        col.label(text="7. Bake when satisfied")
         col.separator()
         col.label(text="Docs & Source:", icon='URL')
-        col.label(text="github.com/nv-tlabs/kimodo")
+        col.label(text="github.com/lewdineer/Kimodo_Blender_Bridge")
 
 
 # ---------------------------------------------------------------------------

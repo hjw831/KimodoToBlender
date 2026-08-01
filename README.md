@@ -1,209 +1,514 @@
+# Kimodo Blender Bridge
 
+Generate, constrain, import, retarget and bake NVIDIA Kimodo motion without
+leaving Blender.
 
-A Blender addon that generates AI-driven human motion via [NVIDIA Kimodo](https://github.com/nv-tlabs/kimodo) and imports it directly into your scene — no copy-pasting, no manual BVH wrangling.
+Kimodo Blender Bridge is a community Blender add-on. It is not an official
+NVIDIA product and does not redistribute NVIDIA model weights. Kimodo itself is
+provided by NVIDIA under its own code and model licenses.
 
-## Star History
+- **This repository is a derivative:** maintained by Dershine, based on the
+  original *Kimodo Blender Bridge* by Lewdineer and contributors (upstream base
+  commit `7cc06bfa1b9217f700d7be97a1ee36550e3e4cb0`). See
+  [NOTICE](NOTICE) for attribution, scope of modifications, and license notes.
+- Upstream Kimodo: <https://github.com/nv-tlabs/kimodo>
+- Kimodo documentation: <https://research.nvidia.com/labs/sil/projects/kimodo/docs/>
+- This derivative: <https://github.com/Dershine/KimodoToBlender>
+- Original add-on: <https://github.com/lewdineer/Kimodo_Blender_Bridge>
 
-<a href="https://www.star-history.com/?repos=lewdineer%2FKimodo_Blender_Bridge&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=lewdineer/Kimodo_Blender_Bridge&type=date&theme=dark&legend=top-left&sealed_token=gg3e8bjBVO1mASsY7F2FfwXezEB5zKIehjMw-s8K0AeGqeg94JCIRoPyBtxv55OxO9Pvi5cFwEyXXpA7wOwC8khA42N0EIz--WX4-WLBhTkFav2p97mv0gNKScQBzfaLta9xHnw9ELr6Ntm0RTGEbBvwvSp8RubVcK10aKSlsQs3pwmd4LuWqQp0kpux" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=lewdineer/Kimodo_Blender_Bridge&type=date&legend=top-left&sealed_token=gg3e8bjBVO1mASsY7F2FfwXezEB5zKIehjMw-s8K0AeGqeg94JCIRoPyBtxv55OxO9Pvi5cFwEyXXpA7wOwC8khA42N0EIz--WX4-WLBhTkFav2p97mv0gNKScQBzfaLta9xHnw9ELr6Ntm0RTGEbBvwvSp8RubVcK10aKSlsQs3pwmd4LuWqQp0kpux" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=lewdineer/Kimodo_Blender_Bridge&type=date&legend=top-left&sealed_token=gg3e8bjBVO1mASsY7F2FfwXezEB5zKIehjMw-s8K0AeGqeg94JCIRoPyBtxv55OxO9Pvi5cFwEyXXpA7wOwC8khA42N0EIz--WX4-WLBhTkFav2p97mv0gNKScQBzfaLta9xHnw9ELr6Ntm0RTGEbBvwvSp8RubVcK10aKSlsQs3pwmd4LuWqQp0kpux" />
- </picture>
-</a>
+## What the add-on does
 
-## Links / Video guide
-Youtube tutorial: https://youtu.be/nbiaS43Ncng
-Superhive: https://superhivemarket.com/products/kimodoblenderbridge
+- Runs Kimodo in an external Python process, keeping Blender's Python clean.
+- Uses an existing NVIDIA Kimodo checkout, venv or conda environment.
+- Supports an external CPU text encoder for GPUs with limited VRAM.
+- Generates single motions or continuous multi-prompt sequences.
+- Imports SOMA BVH at the correct centimeter-to-meter scale.
+- Authors root, hand, foot and full-body constraints in the Blender viewport.
+- Auto-matches source and target bones, applies retarget constraints and bakes.
+- Saves reusable bone-map presets.
+- Keeps generated BVH/NPZ files in a configurable project directory.
 
----
-
-## Tested on 
-**Blender 5.1 / 4.4**
-
-**Arch Linux RTX 3090 Python 3.12**
-
-**Windows 11 RTX 1080 Python 3.12**
-
-**Windows 11 RTX 5070 Python 3.13**
-
-<img width="1237" height="1257" alt="image" src="https://github.com/user-attachments/assets/71a1666d-a460-40eb-af23-1dbb8ab750cb" />
-
-
----
-
-## How it works
-
-Blender's embedded Python cannot load PyTorch or Kimodo directly. The addon solves this with a two-process bridge:
-
+```text
+Blender 4.2+
+    │
+    │ JSON over stdin/stdout
+    ▼
+bridge_server.py ───── external Kimodo Python environment
+    │                         │
+    │                         ├── Kimodo motion model on CUDA
+    │                         └── local encoder or HTTP encoder API
+    ▼
+SOMA BVH → Kimodo_Source → retarget → bake → FBX / game engine
 ```
-Blender (addon)                Kimodo venv
-  subprocess_client.py  ─────▶  bridge_server.py
-                        ◀─────  (model loaded once, handles requests)
-```
-
-The bridge server loads the Kimodo model once at startup and then responds to generation requests over stdin/stdout. Blender stays responsive while generation runs in a background thread.
-
----
 
 ## Requirements
 
-| Requirement | Notes |
+| Component | Requirement |
 |---|---|
-| Blender 4.0+ | Tested on 5.1 (Windows & Arch Linux) |
-| Python 3.10–3.12 | System Python used to create the managed venv |
-| NVIDIA GPU | 8 GB+ VRAM recommended; 16 GB+ for best results |
-| CUDA | Must match your PyTorch build (CUDA 12.1 installed by default) |
-| ~10 GB disk | For the managed venv, model weights, and LLM2Vec encoder |
+| Blender | 4.2 or newer; tested with Blender 4.5 LTS |
+| Kimodo Python | Python 3.10–3.12 recommended by Kimodo |
+| GPU | NVIDIA CUDA GPU |
+| VRAM | 8 GB works with an external CPU text encoder; more is recommended |
+| Disk | Enough space for the selected Kimodo and Llama/LLM2Vec weights |
+| Hugging Face | Access to the gated Meta Llama model used by Kimodo |
 
-> **Low VRAM?** Run `kimodo_textencoder --device cpu` in a separate terminal with the Kimodo venv activated. This offloads the text encoder to CPU and frees several GB of VRAM.
-
----
+Kimodo always generates at 30 FPS. The add-on warns when the Blender scene is
+using another frame rate.
 
 ## Installation
 
-As of v1.2.0 Kimodo installs itself automatically — no terminal required. The addon is also compatible with the Blender 4.2+ Extensions platform (includes `blender_manifest.toml`).
+### 1. Install NVIDIA Kimodo separately
 
-### 1 — Install the Blender addon
+Follow NVIDIA's installation instructions first and verify that generation
+works from its CLI. The add-on intentionally does not require Kimodo to live
+inside the Blender installation.
 
-1. Download or clone this repository (top-right **Code → Download ZIP**).
-2. Open Blender → **Edit → Preferences → Add-ons → Install from Disk…**
-3. Select the downloaded zip and enable **"Kimodo Motion Generator"**.
+A typical checkout looks like:
 
-### 2 — Click "Install Kimodo (Auto)"
+```text
+Kimodo/
+├── .venv/
+│   └── Scripts/python.exe       # Windows
+├── kimodo/
+├── .cache/huggingface/
+└── outputs/
+```
 
-Open the **Kimodo** N-Panel tab (press `N` in the 3D Viewport), expand **Connection**, and click **Install Kimodo (Auto)**.
+On Linux/macOS the venv Python is normally `.venv/bin/python`.
 
-The installer will:
-- Create a managed Python venv at `~/.kimodo-venv/`
-- Install PyTorch (CUDA 12.1), all Kimodo dependencies, and the [Aero-Ex offline fork](https://github.com/Aero-Ex/kimodo)
-- Download the LLM2Vec text-encoder model locally and patch it for offline use
-- Download the `Kimodo-SOMA-RP-v1` model weights into the HF cache
-- Set the Python path automatically when done
+Complete Hugging Face access approval and log in from the Kimodo environment:
 
-Progress is shown live in the Connection panel. The full log is printed to the system console (launch Blender from a terminal, or on Windows use **Window → Toggle System Console**).
+```bash
+hf auth login
+hf auth whoami
+```
 
-> **Requires:** Python 3.10–3.12 on your system PATH, internet access, and ~10 GB of free disk space. After the initial install, Kimodo runs fully offline.
+Do not paste a Hugging Face token into a `.blend` file. The bridge uses the
+authentication and `HF_HOME` belonging to the selected external environment.
 
-### Manual installation (advanced)
+### 2. Install this Blender add-on
 
-If you already have Kimodo installed in your own venv, skip the auto-installer and paste the path to your venv Python into the **Kimodo Python** field in the Connection panel.
+1. Download this repository as ZIP, or create a ZIP whose top-level folder is
+   `Kimodo_Blender_Bridge`.
+2. Open Blender.
+3. Choose **Edit → Preferences → Add-ons → Install from Disk…**.
+4. Select the ZIP.
+5. Enable **Kimodo Blender Bridge**.
+6. Open a 3D Viewport and press `N`.
+7. Select the **Kimodo** tab.
 
----
+Blender 4.2+ can also install the repository as an Extension because it contains
+`blender_manifest.toml`.
 
-## Quick Start
+### 3. Select External mode
 
-### Generate motion from a text prompt
+In **Kimodo → Connection**:
 
-1. **Start** the bridge: click **Start Kimodo** in the Connection panel.  
-   The status line will show *Loading model…* then *Ready* once the model is loaded (this takes 10–60 s the first time).
+1. Select **External**.
+2. Set **Kimodo Python / venv** to the Python executable from the environment
+   where `import kimodo` works.
+3. Optionally set **Kimodo source root** when using a source checkout that was
+   not installed into the venv. It is prepended to `PYTHONPATH`.
+4. Set the Hugging Face cache directory if the models are not stored in the
+   user-wide default cache.
+5. Enter the model registry name.
+6. Choose text-encoder and device settings.
+7. Click **Validate Environment**.
+8. Read the summary in the panel. The full JSON report is printed to
+   **Window → Toggle System Console** on Windows.
 
-2. Open the **Motion Segments** panel.
+## External configuration reference
 
-3. Click **Add** to create a segment, type a prompt (e.g. `a person jogs in a circle`), and set the frame range.
+### Kimodo Python / venv
 
-4. Click **Generate Selected** (one segment) or **Generate All** (all enabled segments in one model call with smooth transitions).
+Accepted values include:
 
-5. A `Kimodo_Source` armature will appear in your scene with the generated motion applied.
+- an exact Python executable;
+- a venv directory containing `Scripts/python.exe` or `bin/python`;
+- a conda environment directory containing `python.exe`.
 
-> **30 FPS tip:** Kimodo always generates at 30 FPS. If your scene is set to a different frame rate, an alert will appear above the generate buttons with a **Set to 30 FPS** button.
+Examples:
 
-### Use multiple segments
+```text
+D:\AI\Kimodo\.venv\Scripts\python.exe
+/home/user/kimodo/.venv/bin/python
+```
 
-Each segment is an independent text prompt mapped to a frame range. **Generate All** sends every enabled segment to Kimodo in a single model call, producing one continuous animation with smooth transitions between prompts.
+Blender's embedded Python does not need PyTorch. The add-on launches
+`bridge_server.py` with this external Python and communicates using newline-
+delimited JSON.
 
-- Segments are listed in order. The **Start** frame of each segment after the first is automatically locked to the **End** frame of the previous segment — just drag the End frame and the next segment's Start updates automatically.
-- Use **Duplicate** to copy a segment and place it immediately after.
-- Use **↑ / ↓** to reorder segments.
+### Kimodo Root
 
-<img width="2676" height="1181" alt="image" src="https://github.com/user-attachments/assets/a5d336e9-f32f-44c7-9aca-a09983e869d6" />
+Set this when the selected environment uses an NVIDIA source checkout without a
+normal package installation:
 
+```text
+D:\AI\Kimodo
+```
 
-### Retarget to your own rig
+The bridge adds the directory to `PYTHONPATH`; it does not modify the venv.
 
-After generating motion you can drive any armature from the Kimodo source:
+### Hugging Face cache (`HF_HOME`)
 
-1. Open the **Retarget** panel.
-2. Set **Source** to `Kimodo_Source` and **Target** to your character rig.
-3. Click **Auto-Match Bones** — the addon fuzzy-matches Kimodo bone names against your rig.
-4. Review the mapping, enable/disable pairs, choose a retarget mode per bone. Its recommended to also adjust the scale of the armature to match your character and then applying it with CTRL+A.
-5. Choose the type of constraint the plugin should use, "Child of", "Copy Rotation" etc...
-6. Click **Apply Constraints** — Blender constraint drivers are added to your rig.
-7. Click **Bake & Remove Constraints** when you are happy — keyframes are baked onto your rig and all Kimodo constraints are removed, leaving a clean, self-contained animation.
+Set this to the same cache used by the Kimodo CLI:
 
-Use **Save / Load Preset** to store bone mappings for a rig and reuse them later.
+```text
+D:\AI\Kimodo\.cache\huggingface
+```
 
-<img width="1233" height="839" alt="image" src="https://github.com/user-attachments/assets/d76290db-7662-4223-9cd6-7083f89b35ca" />
+**Prefer Local Cache** sets Kimodo's `LOCAL_CACHE=True` hint. **Strict Offline
+Mode** additionally sets the Hugging Face/Transformers offline flags. Do not
+enable strict offline mode until every required model is already cached.
 
-### Motion constraints
+### Model
 
-Spatial goals can be given to Kimodo so the generated motion passes through specific positions:
+The model field accepts any model name registered by the selected Kimodo
+installation. For Blender/BVH workflows use a SOMA model, for example:
 
-| Constraint | What it controls |
+```text
+Kimodo-SOMA-RP-v1.1
+```
+
+SMPL-X and G1 models do not provide the same SOMA BVH workflow. The bridge falls
+back to NPZ when the selected skeleton cannot be exported as SOMA BVH.
+
+### Compute Device
+
+Normally:
+
+```text
+cuda:0
+```
+
+The environment validator checks whether the selected PyTorch build can see
+CUDA and reports the GPU name and total VRAM.
+
+## Text encoder modes
+
+Kimodo's Llama/LLM2Vec text encoder is the largest memory consumer. Choose the
+mode that matches the workstation.
+
+### External API — recommended for 8 GB GPUs
+
+Run `kimodo_textencoder` on CPU outside Blender, then connect the add-on to it.
+
+Windows example:
+
+```bat
+set "HF_HOME=D:\AI\Kimodo\.cache\huggingface"
+set "TEXT_ENCODER_DEVICE=cpu"
+set "TEXT_ENCODER_MODE=local"
+D:\AI\Kimodo\.venv\Scripts\kimodo_textencoder.exe
+```
+
+Configure Blender:
+
+```text
+Text Encoder: External API
+Encoder URL:  http://127.0.0.1:9550/
+Compute Device: cuda:0
+```
+
+The validator treats an unreachable encoder as a warning so the rest of the
+environment can still be inspected, but generation will not work until the
+service is running.
+
+When API mode is active, the add-on does not import Kimodo Demo/Viser memory-
+manager modules and does not load Llama on the motion GPU.
+
+### Local
+
+Use Local only when the GPU/RAM configuration can load both the motion model
+and text encoder in the same bridge process. **Enable Memory Offload** is
+available for Kimodo variants that provide the optional Demo memory manager.
+Official installations without those optional Demo dependencies continue
+without the offload extension.
+
+### Auto
+
+Auto delegates the choice to the installed Kimodo version. Explicit API or
+Local mode is more predictable for production workstations.
+
+## Validated Windows configuration example
+
+This project layout is a concrete example, not a hard-coded requirement:
+
+```text
+Blender:            D:\Application\Blender\Blender 4.5\blender.exe
+Kimodo root:        D:\Application\Kimodo
+Kimodo Python:      D:\Application\Kimodo\.venv\Scripts\python.exe
+HF_HOME:            D:\Application\Kimodo\.cache\huggingface
+Model:              Kimodo-SOMA-RP-v1.1
+Compute device:     cuda:0
+Text encoder mode:  External API
+Text encoder URL:   http://127.0.0.1:9550/
+Text encoder device: CPU
+```
+
+This arrangement keeps the text encoder in system RAM while the Kimodo motion
+model runs on the NVIDIA GPU.
+
+## Generating a motion
+
+### Start the bridge
+
+1. Start the external text encoder first when using API mode.
+2. Click **Validate Environment**.
+3. Click **Start Kimodo**.
+4. Wait for the status to become `Ready`.
+
+The model loads once and remains resident until **Stop Kimodo**, Blender exit,
+or add-on disable. Starting the bridge does not start the external text encoder.
+
+### Quick Generate
+
+1. Expand **Quick Generate**.
+2. Enter an English prompt such as:
+
+   ```text
+   A person walks forward cautiously while looking around.
+   ```
+
+3. Choose a duration from 1–10 seconds.
+4. Set a seed mode:
+   - Fixed repeats the same seed.
+   - Increment/Decrement steps after each successful generation.
+   - Random records the actual generated seed so it can be locked later.
+5. Choose diffusion steps. Use 30–50 for previews and 100 for final candidates.
+6. Select BVH and keep **Use Standard T-Pose** enabled for retargeting.
+7. Choose an output directory and base name.
+8. Click **Generate Motion**.
+
+The imported armature is named `Kimodo_Source`. SOMA BVH uses centimeters; the
+add-on imports it with `global_scale=0.01`, `-Z` forward and `Y` up.
+
+### Persistent output
+
+With **Keep Generated Files** enabled, files are written outside the system
+temporary directory. The default is:
+
+```text
+//kimodo_generated
+```
+
+`//` means relative to the saved `.blend`. The bridge appends the seed and a
+collision counter instead of overwriting an existing asset:
+
+```text
+kimodo_motion_seed42.bvh
+kimodo_motion_seed42_001.bvh
+```
+
+Disable **Keep Generated Files** only for disposable previews. A generated
+Action remains in the `.blend`, but temporary source files may later disappear.
+
+## Multi-segment generation
+
+1. Set the Blender scene to 30 FPS.
+2. Expand **Motion Segments**.
+3. Click **Add** for every motion segment.
+4. Enter one self-contained prompt per segment.
+5. Set each segment's end frame and seed mode.
+6. Set Transition Frames, diffusion steps and output settings.
+7. Click **Generate Motion**.
+
+The add-on sends all enabled segments in one Kimodo call with smooth transition
+frames. Version 2.0 inspects the selected model's call signature: fork-specific
+arguments such as per-segment `seeds` are used only when supported. Official
+NVIDIA versions that accept only a single seed use the first resolved seed.
+
+## Motion constraints
+
+The **Motion Constraints** panel can author:
+
+| Constraint | Blender representation |
 |---|---|
-| Root XZ | Where the character's root lands on the ground plane |
-| Full-Body | A full joint-pose keyframe (pose a reference armature) |
-| Left / Right Hand | Wrist end-effector position |
-| Left / Right Foot | Foot / heel end-effector position |
+| Root XZ / waypoint | Empty or sampled Curve position |
+| Full body | Posed reference armature |
+| Left/right hand | Empty at the wrist target |
+| Left/right foot | Empty at the foot/heel target |
 
-To add a constraint:
-1. Move the 3D cursor (or select an armature) to the desired position.
-2. Set the timeline to the target frame.
-3. In the **Motion Constraints** panel, click the constraint type.
+Typical workflow:
 
-**Auto-Origin** (off by default) shifts all constraint positions so the earliest root waypoint lands at Kimodo's world origin — author constraints anywhere in your scene without worrying about absolute coordinates.
+1. Set the timeline to the desired constraint frame.
+2. Position the 3D cursor, Empty or reference armature.
+3. Add the constraint type.
+4. Keep constraints sparse; avoid adding a target on every frame.
+5. Preview the generated JSON when diagnosing coordinates.
+6. Generate again.
 
----
+**Auto-Canonicalize** moves the earliest root waypoint to Kimodo's origin. This
+allows paths to be authored anywhere in the Blender scene.
 
-## Panel reference
+## Retargeting and baking
 
-| Panel | What's in it |
-|---|---|
-| **Connection** | Kimodo Python path, model selector, Start / Stop bridge |
-| **Motion Segments** | Prompt list, frame ranges, Generate Selected / Generate All |
-| **Quick Generate** | Single-prompt generation with duration and seed controls |
-| **Motion Constraints** | Spatial waypoints for the generated motion |
-| **Retarget** | Bone mapping, Apply Constraints, Bake |
-| **Help** | Quick-start checklist, VRAM tip |
+1. Generate or import a SOMA BVH.
+2. Open **Retarget**.
+3. Set Source to `Kimodo_Source`.
+4. Set Target to the character armature.
+5. Click **Auto-Match Bones**.
+6. Review every important mapping. Fuzzy matching is a starting point, not a
+   guarantee for Rigify controls, UE Manny, custom control rigs or unusual axes.
+7. Choose Copy Rotation, Copy Transforms or Child Of per bone.
+8. Apply constraints and preview the result.
+9. Set the bake frame range.
+10. Click **Bake & Remove Constraints**.
 
----
+Save a bone-map preset after a rig is verified. Reuse that preset for later
+Kimodo actions targeting the same character.
+
+If the character twists, first verify matching rest poses, facing direction,
+object scale and bone axes. Applying object scale to an already rigged character
+can be destructive; test on a copy.
+
+## Blender to Unreal Engine
+
+Recommended pipeline:
+
+```text
+Kimodo SOMA motion
+  → Kimodo_Source in Blender
+  → retarget to the actual game armature
+  → bake target Action
+  → export target armature FBX
+  → import animation using the existing UE Skeleton
+```
+
+Prefer exporting the retargeted game armature. Exporting the SOMA source directly
+requires a separate UE IK Retargeter workflow.
+
+## Managed installation mode
+
+The legacy managed installer remains available for users who do not have a
+Kimodo environment. Select **Managed** in Connection to expose it.
+
+The managed path may install an Aero-Ex Kimodo fork, a separate PyTorch build
+and duplicate model files under its own venv. It is intentionally not the
+default in version 2.0. Existing NVIDIA Kimodo users should use External mode.
 
 ## Troubleshooting
 
-**Bridge won't start / "Failed to start"**
-- Check the system console for `[Kimodo Bridge]` lines — the full Python/PyTorch error is printed there.
-- Check that the Python path points to the venv Python that has Kimodo installed.
-- If you used the auto-installer and it failed partway through, click **Retry Install** — it will wipe the partial venv and start clean.
+### Environment validation cannot import Kimodo
 
-**CUDA out of memory**
-- Use a shorter duration or fewer segments.
+- Confirm the selected file is the external venv's Python, not Blender's Python.
+- Run `<python> -c "import kimodo; print(kimodo.__file__)"` in a terminal.
+- If using a source checkout, set **Kimodo Root**.
 
-**Retargeted rig is in the wrong pose**
-- Try a different retarget mode per bone (Copy Rotation vs Copy Transforms vs Child Of).
-- Make sure the source and target armatures are both in their rest pose / have the same pose before trying the retargeting, and have scale applied on the armature.
+### Text encoder API is unreachable
 
-**Frames from imorted animation dont match**
-- Kimodo generates at exactly 30 FPS. Use the **Set to 30 FPS** button that appears in the Motion Segments panel when your scene is at a different frame rate.
+- Start `kimodo_textencoder` before **Start Kimodo**.
+- Confirm the URL, normally `http://127.0.0.1:9550/`.
+- Check that another process is not occupying port 9550.
+- The text-encoder process and bridge must use compatible Kimodo/model files.
 
----
+### CUDA out of memory
 
-## File overview
+- Use External API mode with the encoder on CPU.
+- Close UE, other AI tools and GPU-heavy applications.
+- Generate a shorter motion.
+- Avoid Local text-encoder mode on an 8 GB GPU.
 
-| File | Role |
+### Model is downloaded again
+
+- Set **HF_HOME** to the cache used by the working Kimodo CLI.
+- Confirm it contains `hub/models--nvidia--<model-name>`.
+- Do not enable strict offline mode until validation reports the model cached.
+
+### Multi-segment generation reports an unexpected keyword
+
+Version 2.0 filters unsupported model-call arguments. Confirm Blender is loading
+the current add-on copy and restart Blender after updating the add-on.
+
+### The imported armature is 100 times too large
+
+Use the add-on's Import command. It imports Kimodo SOMA BVH with scale `0.01`.
+For manual Blender import use Scale `0.01`, Forward `-Z`, Up `Y`.
+
+### `zero length bone` warnings
+
+SOMA end markers for eyes, jaw, fingertips and toes can produce these Blender
+warnings. They do not normally prevent the main armature or animation import.
+
+### Full diagnostics
+
+On Windows open **Window → Toggle System Console**. Bridge stderr is prefixed
+with `[Kimodo Bridge]`; environment reports are prefixed with
+`[Kimodo Environment]`.
+
+## Development
+
+The add-on intentionally separates Blender code from external-process code:
+
+| File | Responsibility |
 |---|---|
-| `__init__.py` | Blender addon entry point |
-| `bridge_server.py` | Subprocess: loads Kimodo, handles generation requests |
-| `subprocess_client.py` | Blender-side bridge manager |
-| `operators.py` | All `bpy.ops.kimodo.*` operators |
-| `properties.py` | All `bpy.props` scene settings |
-| `panels.py` | N-panel UI |
-| `constraints.py` | Converts Blender constraint markers to Kimodo JSON |
-| `retarget.py` | Applies / bakes retargeting constraints |
-| `ui_list.py` | UIList helper for the bone mapping panel |
-| `setup_operator.py` | One-click auto-installer for Kimodo and all dependencies |
+| `properties.py` | Blender scene and preference properties |
+| `panels.py` | N-panel user interface |
+| `operators.py` | Blender operations and modal jobs |
+| `subprocess_client.py` | Process lifecycle and JSON bridge client |
+| `bridge_server.py` | Runs inside external Kimodo Python |
+| `bridge_config.py` | Pure-Python environment construction |
+| `environment_probe.py` | External environment diagnostics |
+| `constraints.py` | Blender markers to Kimodo constraints |
+| `retarget.py` | Mapping, constraints and bake |
+| `setup_operator.py` | Optional legacy managed installer |
 
----
+Run pure-Python tests from the repository root:
 
-## License
+```bash
+python -m unittest discover -s tests -v
+```
 
-See [LICENSE](LICENSE).
+Blender registration smoke test:
+
+```bash
+blender --background --python tests/blender_smoke.py
+```
+
+Test external integration against both official NVIDIA Kimodo and any supported
+fork. Compatibility code should inspect capabilities instead of comparing
+version strings.
+
+## Packaging
+
+Package the add-on so the archive has exactly one top-level add-on folder:
+
+```text
+Kimodo_Blender_Bridge.zip
+└── Kimodo_Blender_Bridge/
+    ├── __init__.py
+    ├── blender_manifest.toml
+    ├── bridge_server.py
+    └── ...
+```
+
+Do not include `.git`, model weights, venvs, Hugging Face tokens or generated
+motions in a release archive.
+
+## License and attribution
+
+The add-on manifest declares GPL-2.0-or-later. Preserve upstream copyright and
+attribution when redistributing modified versions.
+
+NVIDIA Kimodo code and model weights are separate works governed by their own
+licenses. Users are responsible for accepting the applicable Hugging Face gated
+model terms and NVIDIA model license.
+
+## 中文快速配置
+
+已经单独安装 Kimodo 的用户不要点击自动安装：
+
+1. Blender 的 `N` 面板打开 **Kimodo → Connection**。
+2. 选择 **External**。
+3. `Kimodo Python` 指向现有虚拟环境里的 Python。
+4. `Kimodo Root` 填源码仓库根目录。
+5. `HF_HOME` 填现有 Hugging Face 缓存。
+6. 8GB 显卡选择 **External API**，URL 使用
+   `http://127.0.0.1:9550/`，并提前启动 CPU 文本编码服务。
+7. 模型填写 `Kimodo-SOMA-RP-v1.1`。
+8. 点击 **Validate Environment**，通过后点击 **Start Kimodo**。
+9. 在 Quick Generate 或 Motion Segments 中输入英文提示词并生成。
+10. 在 Retarget 中检查骨骼映射，应用约束并 Bake。
+
+External 模式不会再安装第二份 Kimodo、PyTorch 或模型，也不要求安装
+Kimodo Web Demo/Viser。

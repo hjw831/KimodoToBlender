@@ -1,0 +1,24 @@
+SPDX-License-Identifier: GPL-2.0-or-later
+
+Original Kimodo Blender Bridge work Copyright (C) Lewdineer and contributors.
+Derivative modifications Copyright (C) 2026 Dershine and contributors.
+
+This repository is a derivative of
+https://github.com/lewdineer/Kimodo_Blender_Bridge. See NOTICE for the full
+attribution and derivative-work notice.
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation; either version 2 of the License, or (at your option) any
+later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
+
+NVIDIA Kimodo and its model weights are separate works and are not distributed
+under this add-on license. Their respective licenses and gated-model terms
+continue to apply.
