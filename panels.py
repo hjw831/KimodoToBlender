@@ -835,7 +835,9 @@ class KIMODO_PT_Retarget(KIMODO_PanelBase, Panel):
         row.prop(s, "bake_start_frame", text="Start")
         row.prop(s, "bake_end_frame",   text="End")
         box.operator("kimodo.bake_retargeting",
-                     text="Bake & Remove Constraints", icon='NLA_PUSHDOWN')
+                     text="Bake Animation", icon='NLA_PUSHDOWN')
+        box.operator("kimodo.remove_retargeting",
+                     text="Remove Constraints", icon='X')
 
         layout.separator()
 
