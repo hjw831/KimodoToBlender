@@ -105,6 +105,39 @@ _FINGER_BONE_MAP_HINTS = [
     ("RightHandPinky1", ["pinky_01_r", "f_pinky.01.R", "mixamorig:RightHandPinky1"]),
     ("RightHandPinky2", ["pinky_02_r", "f_pinky.02.R", "mixamorig:RightHandPinky2"]),
     ("RightHandPinky3", ["pinky_03_r", "f_pinky.03.R", "mixamorig:RightHandPinky3"]),
+
+    # Finger chains: only mapped when the Kimodo source and MetaHuman target
+    # both contain the corresponding segment. Missing fingers are skipped.
+    ("Left Thumb 1", ["LeftHandThumb1"], ["thumb_01_l"]),
+    ("Left Thumb 2", ["LeftHandThumb2"], ["thumb_02_l"]),
+    ("Left Thumb 3", ["LeftHandThumb3"], ["thumb_03_l"]),
+    ("Right Thumb 1", ["RightHandThumb1"], ["thumb_01_r"]),
+    ("Right Thumb 2", ["RightHandThumb2"], ["thumb_02_r"]),
+    ("Right Thumb 3", ["RightHandThumb3"], ["thumb_03_r"]),
+    ("Left Index 1", ["LeftHandIndex1"], ["index_01_l"]),
+    ("Left Index 2", ["LeftHandIndex2"], ["index_02_l"]),
+    ("Left Index 3", ["LeftHandIndex3"], ["index_03_l"]),
+    ("Right Index 1", ["RightHandIndex1"], ["index_01_r"]),
+    ("Right Index 2", ["RightHandIndex2"], ["index_02_r"]),
+    ("Right Index 3", ["RightHandIndex3"], ["index_03_r"]),
+    ("Left Middle 1", ["LeftHandMiddle1"], ["middle_01_l"]),
+    ("Left Middle 2", ["LeftHandMiddle2"], ["middle_02_l"]),
+    ("Left Middle 3", ["LeftHandMiddle3"], ["middle_03_l"]),
+    ("Right Middle 1", ["RightHandMiddle1"], ["middle_01_r"]),
+    ("Right Middle 2", ["RightHandMiddle2"], ["middle_02_r"]),
+    ("Right Middle 3", ["RightHandMiddle3"], ["middle_03_r"]),
+    ("Left Ring 1", ["LeftHandRing1"], ["ring_01_l"]),
+    ("Left Ring 2", ["LeftHandRing2"], ["ring_02_l"]),
+    ("Left Ring 3", ["LeftHandRing3"], ["ring_03_l"]),
+    ("Right Ring 1", ["RightHandRing1"], ["ring_01_r"]),
+    ("Right Ring 2", ["RightHandRing2"], ["ring_02_r"]),
+    ("Right Ring 3", ["RightHandRing3"], ["ring_03_r"]),
+    ("Left Pinky 1", ["LeftHandPinky1"], ["pinky_01_l"]),
+    ("Left Pinky 2", ["LeftHandPinky2"], ["pinky_02_l"]),
+    ("Left Pinky 3", ["LeftHandPinky3"], ["pinky_03_l"]),
+    ("Right Pinky 1", ["RightHandPinky1"], ["pinky_01_r"]),
+    ("Right Pinky 2", ["RightHandPinky2"], ["pinky_02_r"]),
+    ("Right Pinky 3", ["RightHandPinky3"], ["pinky_03_r"]),
 ]
 
 
@@ -318,13 +351,18 @@ def _add_child_of(pbone, source_arm, src_name: str, rotation_only: bool = False)
         co.inverse_matrix = mathutils.Matrix.Identity(4)
 
 
-def remove_retargeting_constraints(target_arm: bpy.types.Object) -> int:
-    """Removes all Kimodo constraints from target armature. Returns count removed."""
+def remove_retargeting_constraints(
+    target_arm: bpy.types.Object,
+    target_bones: set[str] | None = None,
+) -> int:
+    """Remove only KIMODO_ constraints from all or the named target bones."""
     removed = 0
     for pbone in target_arm.pose.bones:
-        for c in list(pbone.constraints):
-            if c.name.startswith(CONSTRAINT_PREFIX):
-                pbone.constraints.remove(c)
+        if target_bones is not None and pbone.name not in target_bones:
+            continue
+        for constraint in list(pbone.constraints):
+            if constraint.name.startswith(CONSTRAINT_PREFIX):
+                pbone.constraints.remove(constraint)
                 removed += 1
     return removed
 
