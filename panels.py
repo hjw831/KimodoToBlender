@@ -803,9 +803,12 @@ class KIMODO_PT_Retarget(KIMODO_PanelBase, Panel):
         layout.label(text="Link toggle = target bone's Inherit Rotation", icon='LINKED')
 
         if s.source_armature and s.target_armature:
-            # Auto-match button
-            layout.operator("kimodo.auto_map_bones",
-                            text="Auto-Match Bones", icon='SHADERFX')
+            # Standard name matching and explicit MetaHuman skeleton matching
+            row = layout.row(align=True)
+            row.operator("kimodo.auto_map_bones",
+                         text="Auto-Match", icon='SHADERFX')
+            row.operator("kimodo.metahuman_map_bones",
+                         text="MetaHuman Match", icon='ARMATURE_DATA')
 
         row = layout.row()
         row.template_list(
@@ -821,10 +824,36 @@ class KIMODO_PT_Retarget(KIMODO_PanelBase, Panel):
 
         layout.separator()
 
+        # Bulk retarget mode controls
+        mode_box = layout.box()
+        mode_box.label(text="Bulk Child Mode", icon='CONSTRAINT_BONE')
+        row = mode_box.row(align=True)
+        op = row.operator("kimodo.set_retarget_mode_bulk", text="All: Child Of")
+        op.mode = 'CHILD_OF'
+        op.scope = 'ALL'
+        op = row.operator("kimodo.set_retarget_mode_bulk", text="All: Rotation")
+        op.mode = 'CHILD_OF_ROTATION'
+        op.scope = 'ALL'
+        row = mode_box.row(align=True)
+        op = row.operator("kimodo.set_retarget_mode_bulk", text="Selected: Child Of")
+        op.mode = 'CHILD_OF'
+        op.scope = 'SELECTED'
+        op = row.operator("kimodo.set_retarget_mode_bulk", text="Selected: Rotation")
+        op.mode = 'CHILD_OF_ROTATION'
+        op.scope = 'SELECTED'
+        mode_box.label(text="Selected = target bones selected in Pose Mode", icon='INFO')
+
         # Apply / Remove constraints
         row = layout.row(align=True)
-        row.operator("kimodo.apply_retargeting",  text="Apply Constraints", icon='CONSTRAINT_BONE')
-        row.operator("kimodo.remove_retargeting", text="",                  icon='X')
+        row.operator("kimodo.apply_retargeting", text="Apply Constraints", icon='CONSTRAINT_BONE')
+
+        remove_box = layout.box()
+        remove_box.label(text="Remove Kimodo Constraints", icon='TRASH')
+        row = remove_box.row(align=True)
+        op = row.operator("kimodo.remove_retargeting", text="Remove All", icon='TRASH')
+        op.scope = 'ALL'
+        op = row.operator("kimodo.remove_retargeting", text="Remove Selected", icon='X')
+        op.scope = 'SELECTED'
 
         layout.separator()
 
@@ -836,8 +865,6 @@ class KIMODO_PT_Retarget(KIMODO_PanelBase, Panel):
         row.prop(s, "bake_end_frame",   text="End")
         box.operator("kimodo.bake_retargeting",
                      text="Bake Animation", icon='NLA_PUSHDOWN')
-        box.operator("kimodo.remove_retargeting",
-                     text="Remove Constraints", icon='X')
 
         layout.separator()
 
