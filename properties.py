@@ -244,10 +244,11 @@ class KIMODO_BoneMappingItem(PropertyGroup):
         name="Mode",
         description="How this bone pair is driven",
         items=[
-            ("COPY_ROTATION",    "Copy Rotation",    "Copy only rotation; root bone also gets Copy Location"),
+            ("COPY_ROTATION",    "Copy Rotation",    "Copy rotation in the selected transform spaces"),
             ("COPY_TRANSFORMS",  "Copy Transforms",  "Copy location + rotation + scale together"),
-            ("CHILD_OF",         "Child Of",         "Full parent-child relationship; preserves rest-pose offset"),
-            ("CHILD_OF_ROTATION", "Child Of (Rotation)", "Child Of constraint with only rotation enabled (no location or scale)"),
+            ("CHILD_OF",         "Child Of",         "Full parent-child relationship using an inverse matrix"),
+            ("CHILD_OF_ROTATION", "Child Of (Rotation)", "Child Of constraint with only rotation enabled"),
+            ("REST_POSE",        "Rest-Pose Aware",  "Copy local rotation while correcting source/target rest-pose orientation differences"),
         ],
         default="CHILD_OF_ROTATION",
     )
