@@ -12,7 +12,7 @@ import threading
 import random
 import time
 from bpy.types import Operator
-from bpy.props import StringProperty, BoolProperty, IntProperty
+from bpy.props import StringProperty, BoolProperty, IntProperty, EnumProperty
 
 from . import subprocess_client as sc
 from . import retarget as rt
@@ -727,6 +727,42 @@ class KIMODO_OT_AutoMapBones(Operator):
         return {'FINISHED'}
 
 
+class KIMODO_OT_MetaHumanMapBones(Operator):
+    """Create explicit Kimodo SOMA to MetaHuman bone mappings."""
+    bl_idname = "kimodo.metahuman_map_bones"
+    bl_label = "MetaHuman Match"
+
+    def execute(self, context):
+        s = context.scene.kimodo
+        if not s.source_armature or s.source_armature.type != 'ARMATURE':
+            self.report({'ERROR'}, "Set a valid Source Armature first.")
+            return {'CANCELLED'}
+        if not s.target_armature or s.target_armature.type != 'ARMATURE':
+            self.report({'ERROR'}, "Set a valid Target Armature first.")
+            return {'CANCELLED'}
+
+        pairs = rt.metahuman_build_mapping(s.source_armature, s.target_armature)
+        if not pairs:
+            self.report({'ERROR'}, "No MetaHuman bones matched. Check the source and target skeleton names.")
+            return {'CANCELLED'}
+
+        s.bone_mappings.clear()
+        for src, tgt in pairs:
+            item = s.bone_mappings.add()
+            item.source_bone = src
+            item.target_bone = tgt
+            item.enabled = True
+            item.retarget_mode = (
+                "CHILD_OF" if tgt == "pelvis"
+                else "CHILD_OF_ROTATION"
+            )
+        if "pelvis" in s.target_armature.data.bones:
+            s.retarget_root_bone = "pelvis"
+
+        self.report({'INFO'}, f"Created {len(pairs)} MetaHuman bone pairs. Review before applying.")
+        return {'FINISHED'}
+
+
 class KIMODO_OT_AddBoneMapping(Operator):
     """Add a new empty bone mapping row"""
     bl_idname = "kimodo.add_bone_mapping"
@@ -789,17 +825,84 @@ class KIMODO_OT_ApplyRetargeting(Operator):
 
 
 class KIMODO_OT_RemoveRetargeting(Operator):
-    """Remove all Kimodo retargeting constraints from target armature"""
+    """Remove Kimodo constraints from all or selected target bones."""
     bl_idname = "kimodo.remove_retargeting"
     bl_label = "Remove Constraints"
 
+    scope: EnumProperty(
+        name="Scope",
+        items=[
+            ('ALL', "All Target Bones", "Remove Kimodo constraints from every target bone"),
+            ('SELECTED', "Selected Target Bones", "Remove Kimodo constraints from selected target pose bones"),
+        ],
+        default='ALL',
+    )
+
     def execute(self, context):
         s = context.scene.kimodo
-        if not s.target_armature:
-            self.report({'ERROR'}, "Set Target Armature.")
+        target = s.target_armature
+        if not target or target.type != 'ARMATURE':
+            self.report({'ERROR'}, "Set a valid Target Armature.")
             return {'CANCELLED'}
-        n = rt.remove_retargeting_constraints(s.target_armature)
-        self.report({'INFO'}, f"Removed {n} Kimodo constraints")
+
+        selected_names = None
+        if self.scope == 'SELECTED':
+            if context.object != target or context.mode != 'POSE':
+                self.report({'ERROR'}, "Select the target armature and its bones in Pose Mode first.")
+                return {'CANCELLED'}
+            selected_names = {bone.name for bone in (context.selected_pose_bones or [])}
+            if not selected_names:
+                self.report({'ERROR'}, "No target pose bones are selected.")
+                return {'CANCELLED'}
+
+        n = rt.remove_retargeting_constraints(target, selected_names)
+        label = "selected bones" if selected_names is not None else "all target bones"
+        self.report({'INFO'}, f"Removed {n} Kimodo constraints from {label}.")
+        return {'FINISHED'}
+
+
+class KIMODO_OT_SetRetargetModeBulk(Operator):
+    """Set Child Of mode on all mappings or mappings for selected target bones."""
+    bl_idname = "kimodo.set_retarget_mode_bulk"
+    bl_label = "Set Retarget Mode"
+
+    mode: EnumProperty(
+        name="Retarget Mode",
+        items=[
+            ('CHILD_OF', "Child Of", "Use location and rotation from the source bone"),
+            ('CHILD_OF_ROTATION', "Child Of (Rotation)", "Use source rotation only"),
+        ],
+        default='CHILD_OF_ROTATION',
+    )
+    scope: EnumProperty(
+        name="Scope",
+        items=[
+            ('ALL', "All Mappings", "Change every mapping row"),
+            ('SELECTED', "Selected Target Bones", "Change mappings whose target bones are selected in Pose Mode"),
+        ],
+        default='ALL',
+    )
+
+    def execute(self, context):
+        s = context.scene.kimodo
+        changed = 0
+        selected_names = None
+        if self.scope == 'SELECTED':
+            target = s.target_armature
+            if not target or context.object != target or context.mode != 'POSE':
+                self.report({'ERROR'}, "Select the target armature and its bones in Pose Mode first.")
+                return {'CANCELLED'}
+            selected_names = {bone.name for bone in (context.selected_pose_bones or [])}
+            if not selected_names:
+                self.report({'ERROR'}, "No target pose bones are selected.")
+                return {'CANCELLED'}
+
+        for item in s.bone_mappings:
+            if selected_names is None or item.target_bone in selected_names:
+                item.retarget_mode = self.mode
+                changed += 1
+
+        self.report({'INFO'}, f"Updated {changed} bone mapping mode(s).")
         return {'FINISHED'}
 
 
@@ -2373,10 +2476,12 @@ _classes = [
     KIMODO_OT_ImportBVHAtFrame,
     KIMODO_OT_PickLatestKimodoArmature,
     KIMODO_OT_AutoMapBones,
+    KIMODO_OT_MetaHumanMapBones,
     KIMODO_OT_AddBoneMapping,
     KIMODO_OT_RemoveBoneMapping,
     KIMODO_OT_ApplyRetargeting,
     KIMODO_OT_RemoveRetargeting,
+    KIMODO_OT_SetRetargetModeBulk,
     KIMODO_OT_BakeRetargeting,
     KIMODO_OT_SavePreset,
     KIMODO_OT_LoadPreset,
