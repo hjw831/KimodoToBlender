@@ -283,7 +283,7 @@ class KIMODO_OT_StartKimodo(Operator):
         # Resolve the Python hint on the main thread. When the scene has no
         # explicit path, fall back to the remembered managed-venv location
         # (addon preference) so a fresh scene still finds the install.
-        python_hint = (s.python_executable or "").strip()
+        python_hint = ((s.wsl_python_executable if s.installation_mode == "EXTERNAL" and s.execution_backend == "WSL" else s.python_executable) or "").strip()
         if s.installation_mode == "MANAGED" and not python_hint:
             try:
                 python_hint = so.managed_python()
