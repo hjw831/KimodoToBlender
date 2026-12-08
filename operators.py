@@ -705,13 +705,25 @@ class KIMODO_OT_AutoMapBones(Operator):
         pairs = rt.auto_build_mapping(s.source_armature, s.target_armature, s.model_type)
         s.bone_mappings.clear()
 
+        # MetaHuman-friendly defaults: preserve limb lengths with rotation-only
+        # constraints, while allowing the matched pelvis/root to translate.
+        root_target = ""
         for src, tgt in pairs:
             item = s.bone_mappings.add()
             item.source_bone = src
             item.target_bone = tgt
             item.enabled = True
+            item.retarget_mode = (
+                "CHILD_OF" if src.lower() in ("hips", "pelvis", "root")
+                else "CHILD_OF_ROTATION"
+            )
+            if src.lower() in ("hips", "pelvis", "root"):
+                root_target = tgt
 
-        self.report({'INFO'}, f"Auto-matched {len(pairs)} bone pairs")
+        if root_target:
+            s.retarget_root_bone = root_target
+
+        self.report({'INFO'}, f"Auto-matched {len(pairs)} bone pairs (root: {root_target or 'not found'})")
         return {'FINISHED'}
 
 
