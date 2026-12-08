@@ -242,13 +242,18 @@ def stop() -> None:
             except Exception:
                 pass
             try:
-                _proc.terminate()
+                # Let the bridge consume the quit message and release CUDA
+                # before terminating the WSL/native host process.
                 _proc.wait(timeout=5)
             except Exception:
                 try:
-                    _proc.kill()
+                    _proc.terminate()
+                    _proc.wait(timeout=3)
                 except Exception:
-                    pass
+                    try:
+                        _proc.kill()
+                    except Exception:
+                        pass
             _proc = None
         _stdout_queue = None
         _ready  = False
@@ -296,7 +301,7 @@ def _drain_until_done() -> None:
                     if _active_wsl_options.get("use_wsl"):
                         path = wsl_support.to_windows_path(path, _active_wsl_options.get("wsl_distribution", "Ubuntu-22.04"))
                     os.unlink(path)
-                except OSError:
+                except Exception:
                     pass
             break
     with _lock:
