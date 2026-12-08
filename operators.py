@@ -176,6 +176,8 @@ def _bridge_options(settings) -> dict:
         "compute_device": settings.compute_device,
         "local_cache": settings.local_cache,
         "offline_mode": settings.offline_mode,
+        "use_wsl": external and settings.execution_backend == "WSL",
+        "wsl_distribution": settings.wsl_distribution,
     }
 
 
