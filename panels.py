@@ -269,7 +269,7 @@ class KIMODO_PT_Connection(KIMODO_PanelBase, Panel):
             col.prop(s, "wsl_distribution", text="WSL Distribution")
             col.label(text="Use Linux paths for the fields below", icon='INFO')
             col.label(text="Kimodo Python / venv:")
-            col.prop(s, "python_executable", text="")
+            col.prop(s, "wsl_python_executable", text="")
             col.label(text="Example: /home/jw900/AI/kimodo/.venv/bin/python")
             col.label(text="Kimodo source root (optional):")
             col.prop(s, "kimodo_root", text="")
