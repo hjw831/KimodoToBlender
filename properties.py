@@ -280,6 +280,20 @@ class KIMODO_SceneSettings(PropertyGroup):
         ],
         default="EXTERNAL",
     )
+    execution_backend: EnumProperty(
+        name="Execution",
+        description="Run Kimodo directly on Windows or through the existing WSL Linux environment",
+        items=[
+            ("LOCAL", "Local", "Use a native Windows Kimodo Python environment"),
+            ("WSL", "WSL", "Use Kimodo installed inside WSL2"),
+        ],
+        default="LOCAL",
+    )
+    wsl_distribution: StringProperty(
+        name="WSL Distribution",
+        description="Exact distribution name shown by wsl -l -q",
+        default="Ubuntu-22.04",
+    )
     show_advanced_connection: BoolProperty(
         name="Advanced",
         description=(
