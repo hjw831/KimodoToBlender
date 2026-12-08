@@ -298,6 +298,8 @@ class KIMODO_PT_Connection(KIMODO_PanelBase, Panel):
         col.prop(s, "kimodo_model")
         col.prop(s, "compute_device")
         col.prop(s, "text_encoder_mode")
+        if s.execution_backend == "WSL" and s.text_encoder_mode == "api":
+            col.label(text="API mode requires a reachable encoder service", icon='INFO')
         if s.text_encoder_mode == "api":
             col.prop(s, "text_encoder_url")
             col.label(text="Start kimodo_textencoder before Start Kimodo", icon='INFO')
