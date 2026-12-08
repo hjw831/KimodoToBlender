@@ -522,7 +522,7 @@ Windows-hosted Blender without installing a second PyTorch/Kimodo environment.
 1. In the Connection panel, set **Execution** to **WSL**.
 2. Set **WSL Distribution** to the exact name from `wsl -l -q` (for example,
    `Ubuntu-22.04`).
-3. Set **Kimodo Python / venv** to the Linux executable path, for example
+3. Set **WSL Python** to the Linux executable path, for example
    `/home/<user>/AI/kimodo/.venv/bin/python`.
 4. Leave **Kimodo source root** and **HF_HOME** blank when Kimodo is already
    installed in that venv and uses the default Linux Hugging Face cache.
