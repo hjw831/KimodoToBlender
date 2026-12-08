@@ -319,8 +319,8 @@ def bake_retargeted_animation(
     frame_end: int,
 ) -> bool:
     """
-    Bakes the driven (constraint) animation into actual keyframes,
-    then removes the retargeting constraints.
+    Bakes the driven (constraint) animation into actual keyframes.
+    Retargeting constraints are intentionally preserved for separate removal.
     Returns True on success.
     """
     try:
@@ -338,7 +338,7 @@ def bake_retargeted_animation(
             frame_end=frame_end,
             only_selected=False,
             visual_keying=True,
-            clear_constraints=True,
+            clear_constraints=False,
             clear_parents=False,
             use_current_action=True,
             bake_types={'POSE'},
