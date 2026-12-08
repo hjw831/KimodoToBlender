@@ -228,6 +228,43 @@ def auto_build_mapping(source_arm: bpy.types.Object,
     return result
 
 
+def metahuman_build_mapping(source_arm: bpy.types.Object,
+                            target_arm: bpy.types.Object) -> list[tuple[str, str]]:
+    """Build explicit Kimodo SOMA -> MetaHuman pairs from bones that exist.
+
+    Source aliases are resolved in priority order. Each source and target bone
+    is used at most once, and absent optional bones are ignored.
+    """
+    if not source_arm or source_arm.type != "ARMATURE":
+        return []
+    if not target_arm or target_arm.type != "ARMATURE":
+        return []
+
+    source_names = set(source_arm.data.bones.keys())
+    target_names = set(target_arm.data.bones.keys())
+    used_sources = set()
+    used_targets = set()
+    result = []
+
+    for _label, source_candidates, target_candidates in _METAHUMAN_BONE_RULES:
+        src_name = next(
+            (name for name in source_candidates
+             if name in source_names and name not in used_sources),
+            None,
+        )
+        tgt_name = next(
+            (name for name in target_candidates
+             if name in target_names and name not in used_targets),
+            None,
+        )
+        if src_name and tgt_name:
+            result.append((src_name, tgt_name))
+            used_sources.add(src_name)
+            used_targets.add(tgt_name)
+
+    return result
+
+
 # ---------------------------------------------------------------------------
 # Constraint setup
 # ---------------------------------------------------------------------------
