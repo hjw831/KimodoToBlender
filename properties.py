@@ -294,6 +294,11 @@ class KIMODO_SceneSettings(PropertyGroup):
         description="Exact distribution name shown by wsl -l -q",
         default="Ubuntu-22.04",
     )
+    wsl_python_executable: StringProperty(
+        name="WSL Python",
+        description="Absolute Linux path to the Python executable inside the selected WSL distribution",
+        default="/home/jw900/AI/kimodo/.venv/bin/python",
+    )
     show_advanced_connection: BoolProperty(
         name="Advanced",
         description=(
