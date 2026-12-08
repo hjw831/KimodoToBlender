@@ -60,19 +60,17 @@ def main() -> int:
     except Exception as exc:
         result["errors"].append(f"Cannot import PyTorch: {exc}")
 
-    hf_home = os.environ.get("HF_HOME", "")
+    hf_home = os.environ.get("HF_HOME") or str(Path.home() / ".cache" / "huggingface")
     result["hf_home"] = hf_home
-    if hf_home:
-        repo = args.model if "/" in args.model else f"nvidia/{args.model}"
-        model_dir = Path(hf_home) / "hub" / ("models--" + repo.replace("/", "--"))
-        result["model_cache"] = str(model_dir)
-        result["model_cached"] = model_dir.is_dir()
-        if os.environ.get("HF_HUB_OFFLINE") == "1" and not model_dir.is_dir():
-            result["errors"].append("Offline mode is enabled but the selected model is not cached")
-        elif not model_dir.is_dir():
-            result["warnings"].append("Selected model is not present in this HF_HOME and may be downloaded")
-    else:
-        result["warnings"].append("HF_HOME is not configured; the user-wide Hugging Face cache will be used")
+    result["hf_home_source"] = "environment" if os.environ.get("HF_HOME") else "default"
+    repo = args.model if "/" in args.model else f"nvidia/{args.model}"
+    model_dir = Path(hf_home) / "hub" / ("models--" + repo.replace("/", "--"))
+    result["model_cache"] = str(model_dir)
+    result["model_cached"] = model_dir.is_dir()
+    if os.environ.get("HF_HUB_OFFLINE") == "1" and not model_dir.is_dir():
+        result["errors"].append("Offline mode is enabled but the selected model is not cached")
+    elif not model_dir.is_dir():
+        result["warnings"].append("Selected model is not present in the configured/default HF cache and may be downloaded")
 
     encoder_mode = os.environ.get("TEXT_ENCODER_MODE", "auto").lower()
     result["text_encoder_mode"] = encoder_mode
