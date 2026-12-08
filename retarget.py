@@ -72,17 +72,39 @@ _SOMA_BONE_MAP_HINTS = [
     ("RightToeBase",    ["toe.R", "r_toe", "mixamorig:RightToeBase"]),
 ]
 
-_SMPLX_EXTRA_HINTS = [
-    ("LeftHandIndex1",  ["f_index.01.L", "mixamorig:LeftHandIndex1"]),
-    ("RightHandIndex1", ["f_index.01.R", "mixamorig:RightHandIndex1"]),
-    ("LeftHandThumb1",  ["thumb.01.L",   "mixamorig:LeftHandThumb1"]),
-    ("RightHandThumb1", ["thumb.01.R",   "mixamorig:RightHandThumb1"]),
-    ("LeftHandMiddle1", ["f_middle.01.L","mixamorig:LeftHandMiddle1"]),
-    ("RightHandMiddle1",["f_middle.01.R","mixamorig:RightHandMiddle1"]),
-    ("LeftHandRing1",   ["f_ring.01.L",  "mixamorig:LeftHandRing1"]),
-    ("RightHandRing1",  ["f_ring.01.R",  "mixamorig:RightHandRing1"]),
-    ("LeftHandPinky1",  ["f_pinky.01.L", "mixamorig:LeftHandPinky1"]),
-    ("RightHandPinky1", ["f_pinky.01.R", "mixamorig:RightHandPinky1"]),
+# SMPL-X / hand-finger hints. Included for every model selection; entries are
+# added only when the source armature actually contains the corresponding bone.
+_FINGER_BONE_MAP_HINTS = [
+    ("LeftHandThumb1", ["thumb_01_l", "f_thumb.01.L", "mixamorig:LeftHandThumb1"]),
+    ("LeftHandThumb2", ["thumb_02_l", "f_thumb.02.L", "mixamorig:LeftHandThumb2"]),
+    ("LeftHandThumb3", ["thumb_03_l", "f_thumb.03.L", "mixamorig:LeftHandThumb3"]),
+    ("RightHandThumb1", ["thumb_01_r", "f_thumb.01.R", "mixamorig:RightHandThumb1"]),
+    ("RightHandThumb2", ["thumb_02_r", "f_thumb.02.R", "mixamorig:RightHandThumb2"]),
+    ("RightHandThumb3", ["thumb_03_r", "f_thumb.03.R", "mixamorig:RightHandThumb3"]),
+    ("LeftHandIndex1", ["index_01_l", "f_index.01.L", "mixamorig:LeftHandIndex1"]),
+    ("LeftHandIndex2", ["index_02_l", "f_index.02.L", "mixamorig:LeftHandIndex2"]),
+    ("LeftHandIndex3", ["index_03_l", "f_index.03.L", "mixamorig:LeftHandIndex3"]),
+    ("RightHandIndex1", ["index_01_r", "f_index.01.R", "mixamorig:RightHandIndex1"]),
+    ("RightHandIndex2", ["index_02_r", "f_index.02.R", "mixamorig:RightHandIndex2"]),
+    ("RightHandIndex3", ["index_03_r", "f_index.03.R", "mixamorig:RightHandIndex3"]),
+    ("LeftHandMiddle1", ["middle_01_l", "f_middle.01.L", "mixamorig:LeftHandMiddle1"]),
+    ("LeftHandMiddle2", ["middle_02_l", "f_middle.02.L", "mixamorig:LeftHandMiddle2"]),
+    ("LeftHandMiddle3", ["middle_03_l", "f_middle.03.L", "mixamorig:LeftHandMiddle3"]),
+    ("RightHandMiddle1", ["middle_01_r", "f_middle.01.R", "mixamorig:RightHandMiddle1"]),
+    ("RightHandMiddle2", ["middle_02_r", "f_middle.02.R", "mixamorig:RightHandMiddle2"]),
+    ("RightHandMiddle3", ["middle_03_r", "f_middle.03.R", "mixamorig:RightHandMiddle3"]),
+    ("LeftHandRing1", ["ring_01_l", "f_ring.01.L", "mixamorig:LeftHandRing1"]),
+    ("LeftHandRing2", ["ring_02_l", "f_ring.02.L", "mixamorig:LeftHandRing2"]),
+    ("LeftHandRing3", ["ring_03_l", "f_ring.03.L", "mixamorig:LeftHandRing3"]),
+    ("RightHandRing1", ["ring_01_r", "f_ring.01.R", "mixamorig:RightHandRing1"]),
+    ("RightHandRing2", ["ring_02_r", "f_ring.02.R", "mixamorig:RightHandRing2"]),
+    ("RightHandRing3", ["ring_03_r", "f_ring.03.R", "mixamorig:RightHandRing3"]),
+    ("LeftHandPinky1", ["pinky_01_l", "f_pinky.01.L", "mixamorig:LeftHandPinky1"]),
+    ("LeftHandPinky2", ["pinky_02_l", "f_pinky.02.L", "mixamorig:LeftHandPinky2"]),
+    ("LeftHandPinky3", ["pinky_03_l", "f_pinky.03.L", "mixamorig:LeftHandPinky3"]),
+    ("RightHandPinky1", ["pinky_01_r", "f_pinky.01.R", "mixamorig:RightHandPinky1"]),
+    ("RightHandPinky2", ["pinky_02_r", "f_pinky.02.R", "mixamorig:RightHandPinky2"]),
+    ("RightHandPinky3", ["pinky_03_r", "f_pinky.03.R", "mixamorig:RightHandPinky3"]),
 ]
 
 
@@ -101,9 +123,7 @@ def auto_build_mapping(source_arm: bpy.types.Object,
     Attempt to auto-match bones between source (Kimodo) and target (user) armatures.
     Returns list of (source_bone_name, target_bone_name) pairs.
     """
-    hints = _SOMA_BONE_MAP_HINTS[:]
-    if model == "smplx":
-        hints += _SMPLX_EXTRA_HINTS
+    hints = _SOMA_BONE_MAP_HINTS[:] + _FINGER_BONE_MAP_HINTS
 
     src_bones = {b.name for b in source_arm.data.bones}
     tgt_bones = {b.name: _normalize(b.name) for b in target_arm.data.bones}
