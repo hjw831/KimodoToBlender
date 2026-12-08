@@ -106,8 +106,39 @@ _FINGER_BONE_MAP_HINTS = [
     ("RightHandPinky2", ["pinky_02_r", "f_pinky.02.R", "mixamorig:RightHandPinky2"]),
     ("RightHandPinky3", ["pinky_03_r", "f_pinky.03.R", "mixamorig:RightHandPinky3"]),
 
-    # Finger chains: only mapped when the Kimodo source and MetaHuman target
-    # both contain the corresponding segment. Missing fingers are skipped.
+]
+
+# Explicit Kimodo SOMA -> MetaHuman mapping rules. Each entry contains a label,
+# ordered source aliases, and ordered target bone names. Missing bones are skipped.
+_METAHUMAN_BONE_RULES = [
+    ("Hips", ["Hips", "Pelvis", "Root"], ["pelvis"]),
+    ("Spine 1", ["Spine"], ["spine_01"]),
+    ("Spine 2", ["Spine1"], ["spine_02"]),
+    ("Spine 3", ["Spine2"], ["spine_03"]),
+    ("Spine 4", ["Spine3"], ["spine_04"]),
+    ("Spine 5", ["Spine4"], ["spine_05"]),
+    ("Neck 1", ["Neck"], ["neck_01"]),
+    ("Neck 2", ["Neck1", "Neck2"], ["neck_02"]),
+    ("Head", ["Head"], ["head"]),
+    ("Left Clavicle", ["LeftShoulder", "LeftCollar"], ["clavicle_l"]),
+    ("Left Upper Arm", ["LeftArm", "LeftUpArm"], ["upperarm_l"]),
+    ("Left Lower Arm", ["LeftForeArm", "LeftForearm"], ["lowerarm_l"]),
+    ("Left Hand", ["LeftHand"], ["hand_l"]),
+    ("Right Clavicle", ["RightShoulder", "RightCollar"], ["clavicle_r"]),
+    ("Right Upper Arm", ["RightArm", "RightUpArm"], ["upperarm_r"]),
+    ("Right Lower Arm", ["RightForeArm", "RightForearm"], ["lowerarm_r"]),
+    ("Right Hand", ["RightHand"], ["hand_r"]),
+    # Kimodo SOMA commonly exports thigh as LeftLeg/RightLeg and shin as
+    # LeftShin/RightShin. LeftUpLeg/RightUpLeg are accepted aliases.
+    ("Left Thigh", ["LeftLeg", "LeftUpLeg", "LeftThigh"], ["thigh_l"]),
+    ("Left Calf", ["LeftShin", "LeftLowerLeg"], ["calf_l"]),
+    ("Left Foot", ["LeftFoot"], ["foot_l"]),
+    ("Left Toe", ["LeftToeBase", "LeftToe", "LeftBall"], ["ball_l"]),
+    ("Right Thigh", ["RightLeg", "RightUpLeg", "RightThigh"], ["thigh_r"]),
+    ("Right Calf", ["RightShin", "RightLowerLeg"], ["calf_r"]),
+    ("Right Foot", ["RightFoot"], ["foot_r"]),
+    ("Right Toe", ["RightToeBase", "RightToe", "RightBall"], ["ball_r"]),
+    # Finger chains: source and target segments must both exist.
     ("Left Thumb 1", ["LeftHandThumb1"], ["thumb_01_l"]),
     ("Left Thumb 2", ["LeftHandThumb2"], ["thumb_02_l"]),
     ("Left Thumb 3", ["LeftHandThumb3"], ["thumb_03_l"]),
