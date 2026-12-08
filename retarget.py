@@ -111,14 +111,15 @@ _FINGER_BONE_MAP_HINTS = [
 # Explicit Kimodo SOMA -> MetaHuman mapping rules. Each entry contains a label,
 # ordered source aliases, and ordered target bone names. Missing bones are skipped.
 _METAHUMAN_BONE_RULES = [
-    ("Hips", ["Hips", "Pelvis", "Root"], ["pelvis"]),
-    ("Spine 1", ["Spine"], ["spine_01"]),
-    ("Spine 2", ["Spine1"], ["spine_02"]),
-    ("Spine 3", ["Spine2"], ["spine_03"]),
-    ("Spine 4", ["Spine3"], ["spine_04"]),
-    ("Spine 5", ["Spine4"], ["spine_05"]),
-    ("Neck 1", ["Neck"], ["neck_01"]),
-    ("Neck 2", ["Neck1", "Neck2"], ["neck_02"]),
+    ("Hips", ["Hips"], ["pelvis"]),
+    # Official Kimodo SOMA hierarchy: Hips > Spine1 > Spine2 > Chest
+    # > Neck1 > Neck2 > Head. MetaHuman has five spine segments, so
+    # distribute the three SOMA torso joints across spine_01/03/05.
+    ("Spine 1", ["Spine1"], ["spine_01"]),
+    ("Spine 2", ["Spine2"], ["spine_03"]),
+    ("Chest", ["Chest"], ["spine_05"]),
+    ("Neck 1", ["Neck1"], ["neck_01"]),
+    ("Neck 2", ["Neck2"], ["neck_02"]),
     ("Head", ["Head"], ["head"]),
     ("Left Clavicle", ["LeftShoulder", "LeftCollar"], ["clavicle_l"]),
     ("Left Upper Arm", ["LeftArm", "LeftUpArm"], ["upperarm_l"]),
@@ -341,6 +342,9 @@ def apply_retargeting_constraints(
         elif mode == "CHILD_OF_ROTATION":
             _add_child_of(tgt_pbone, source_arm, src_name, rotation_only=True)
 
+        elif mode == "REST_POSE":
+            _add_rest_pose_rotation(tgt_pbone, source_arm, src_name, is_root)
+
         else:
             warnings.append(f"Unknown retarget mode '{mode}' for '{tgt_name}' — using Copy Rotation.")
             _add_copy_rotation(tgt_pbone, source_arm, src_name, is_root)
@@ -370,6 +374,38 @@ def _add_copy_rotation(pbone, source_arm, src_name: str, is_root: bool = False) 
     rot.mix_mode     = 'REPLACE'
     rot.owner_space  = 'WORLD'
     rot.target_space = 'WORLD'
+
+
+def _add_rest_pose_rotation(pbone, source_arm, src_name: str, is_root: bool = False) -> None:
+    """Copy local bone motion while correcting source/owner rest-orientation differences.
+
+    Blender's LOCAL_OWNER_ORIENT target space converts the source bone's local
+    rotation into the owner's rest-pose orientation. This is intended for rigs
+    whose corresponding bones have different rest orientations (for example
+    Kimodo T-pose to MetaHuman A-pose). It avoids using a world-space Child Of
+    inverse as a substitute for rest-pose retargeting.
+
+    The pelvis also receives world-space root translation.
+    """
+    if is_root:
+        loc = pbone.constraints.new("COPY_LOCATION")
+        loc.name = CONSTRAINT_PREFIX + "RestPoseLocation"
+        loc.target = source_arm
+        loc.subtarget = src_name
+        loc.owner_space = 'WORLD'
+        loc.target_space = 'WORLD'
+        loc.use_offset = False
+
+    rot = pbone.constraints.new("COPY_ROTATION")
+    rot.name = CONSTRAINT_PREFIX + "RestPoseRotation"
+    rot.target = source_arm
+    rot.subtarget = src_name
+    rot.mix_mode = 'REPLACE'
+    rot.owner_space = 'LOCAL'
+    rot.target_space = 'LOCAL_OWNER_ORIENT'
+    rot.use_x = True
+    rot.use_y = True
+    rot.use_z = True
 
 
 def _add_copy_transforms(pbone, source_arm, src_name: str) -> None:
