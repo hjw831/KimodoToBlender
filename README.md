@@ -512,3 +512,31 @@ model terms and NVIDIA model license.
 
 External 模式不会再安装第二份 Kimodo、PyTorch 或模型，也不要求安装
 Kimodo Web Demo/Viser。
+
+
+## Windows Blender + existing WSL2 Kimodo
+
+The External installation mode supports a WSL backend for running Kimodo from
+Windows-hosted Blender without installing a second PyTorch/Kimodo environment.
+
+1. In the Connection panel, set **Execution** to **WSL**.
+2. Set **WSL Distribution** to the exact name from `wsl -l -q` (for example,
+   `Ubuntu-22.04`).
+3. Set **Kimodo Python / venv** to the Linux executable path, for example
+   `/home/<user>/AI/kimodo/.venv/bin/python`.
+4. Leave **Kimodo source root** and **HF_HOME** blank when Kimodo is already
+   installed in that venv and uses the default Linux Hugging Face cache.
+5. Select a model that is actually cached in that WSL distribution. The
+   Environment Check reports the selected model/cache status.
+6. If no text-encoder HTTP service is running, choose **Local** for Text
+   Encoder. Choose **External API** only when the configured URL is reachable
+   from the Windows Blender process and the WSL Kimodo process.
+
+The add-on translates its own Windows script path and generated output
+directories with `wslpath`. Generated BVH/NPZ paths are translated back to
+Windows before Blender imports or opens them. The WSL Python, Kimodo source,
+and Hugging Face cache remain in Linux; no second model download is intended.
+
+This backend requires WSL2, the named distribution to be installed, and the
+Windows `wsl.exe` command to be available. It does not install or modify the
+user's WSL environment.
