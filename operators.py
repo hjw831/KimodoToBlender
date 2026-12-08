@@ -713,6 +713,43 @@ class KIMODO_OT_AutoMapBones(Operator):
         return {'FINISHED'}
 
 
+class KIMODO_OT_MetaHumanMapBones(Operator):
+    """Create explicit Kimodo SOMA to MetaHuman bone mappings"""
+    bl_idname = "kimodo.metahuman_map_bones"
+    bl_label = "MetaHuman Match"
+
+    def execute(self, context):
+        s = context.scene.kimodo
+        if not s.source_armature:
+            self.report({'ERROR'}, "Set the Source Armature first.")
+            return {'CANCELLED'}
+        if not s.target_armature:
+            self.report({'ERROR'}, "Set the Target Armature first.")
+            return {'CANCELLED'}
+
+        pairs = rt.metahuman_build_mapping(s.source_armature, s.target_armature)
+        if not pairs:
+            self.report(
+                {'ERROR'},
+                "No MetaHuman bones matched. Check that the target uses the MetaHuman skeleton names.",
+            )
+            return {'CANCELLED'}
+
+        s.bone_mappings.clear()
+        for src, tgt in pairs:
+            item = s.bone_mappings.add()
+            item.source_bone = src
+            item.target_bone = tgt
+            item.enabled = True
+            # Keep the add-on's existing per-bone default mode and inherit-
+            # rotation behavior; this button changes mapping, not user tuning.
+        if "pelvis" in s.target_armature.data.bones:
+            s.retarget_root_bone = "pelvis"
+
+        self.report({'INFO'}, f"Created {len(pairs)} MetaHuman bone pairs; review before applying.")
+        return {'FINISHED'}
+
+
 class KIMODO_OT_AddBoneMapping(Operator):
     """Add a new empty bone mapping row"""
     bl_idname = "kimodo.add_bone_mapping"
