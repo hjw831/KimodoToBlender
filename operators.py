@@ -752,10 +752,9 @@ class KIMODO_OT_MetaHumanMapBones(Operator):
             item.source_bone = src
             item.target_bone = tgt
             item.enabled = True
-            item.retarget_mode = (
-                "CHILD_OF" if tgt == "pelvis"
-                else "CHILD_OF_ROTATION"
-            )
+            # Rest-Pose Aware uses Blender's LOCAL_OWNER_ORIENT conversion
+            # to account for Kimodo T-pose vs MetaHuman A-pose bone orientations.
+            item.retarget_mode = "REST_POSE"
         if "pelvis" in s.target_armature.data.bones:
             s.retarget_root_bone = "pelvis"
 
