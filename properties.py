@@ -249,7 +249,7 @@ class KIMODO_BoneMappingItem(PropertyGroup):
             ("CHILD_OF",         "Child Of",         "Full parent-child relationship; preserves rest-pose offset"),
             ("CHILD_OF_ROTATION", "Child Of (Rotation)", "Child Of constraint with only rotation enabled (no location or scale)"),
         ],
-        default="CHILD_OF",
+        default="CHILD_OF_ROTATION",
     )
     inherit_rotation: BoolProperty(
         name="Inherit Rotation",
