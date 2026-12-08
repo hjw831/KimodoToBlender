@@ -202,7 +202,7 @@ class KIMODO_OT_ValidateEnvironment(Operator):
 
     def execute(self, context):
         s = context.scene.kimodo
-        python_hint = (s.python_executable or "").strip()
+        python_hint = ((s.wsl_python_executable if s.installation_mode == "EXTERNAL" and s.execution_backend == "WSL" else s.python_executable) or "").strip()
         if not python_hint:
             self.report({'ERROR'}, "Choose the external Kimodo Python executable first.")
             return {'CANCELLED'}
