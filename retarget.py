@@ -144,6 +144,78 @@ def auto_build_mapping(source_arm: bpy.types.Object,
     return result
 
 
+# MetaHuman target mapping. Source candidates are ordered by preference so the
+# bridge supports both the SOMA/BVH names seen in Kimodo exports and common
+# aliases without assuming that every optional bone exists.
+_METAHUMAN_BONE_RULES = [
+    ("Hips", ["Hips", "Pelvis", "Root"], ["pelvis"]),
+    ("Spine", ["Spine"], ["spine_01"]),
+    ("Spine 2", ["Spine1"], ["spine_02"]),
+    ("Spine 3", ["Spine2"], ["spine_03"]),
+    ("Spine 4", ["Spine3"], ["spine_04"]),
+    ("Spine 5", ["Spine4"], ["spine_05"]),
+    ("Neck", ["Neck"], ["neck_01"]),
+    ("Neck 2", ["Neck1", "Neck2"], ["neck_02"]),
+    ("Head", ["Head"], ["head"]),
+    ("Left Clavicle", ["LeftShoulder", "LeftCollar"], ["clavicle_l"]),
+    ("Left Upper Arm", ["LeftArm", "LeftUpArm"], ["upperarm_l"]),
+    ("Left Lower Arm", ["LeftForeArm", "LeftForearm"], ["lowerarm_l"]),
+    ("Left Hand", ["LeftHand"], ["hand_l"]),
+    ("Right Clavicle", ["RightShoulder", "RightCollar"], ["clavicle_r"]),
+    ("Right Upper Arm", ["RightArm", "RightUpArm"], ["upperarm_r"]),
+    ("Right Lower Arm", ["RightForeArm", "RightForearm"], ["lowerarm_r"]),
+    ("Right Hand", ["RightHand"], ["hand_r"]),
+    # Kimodo SOMA exports commonly name the thigh LeftLeg/RightLeg and the
+    # shin LeftShin/RightShin. LeftUpLeg/RightUpLeg are accepted as aliases.
+    ("Left Thigh", ["LeftLeg", "LeftUpLeg", "LeftThigh"], ["thigh_l"]),
+    ("Left Calf", ["LeftShin", "LeftLeg", "LeftLowerLeg"], ["calf_l"]),
+    ("Left Foot", ["LeftFoot"], ["foot_l"]),
+    ("Left Toe", ["LeftToeBase", "LeftToe", "LeftBall"], ["ball_l"]),
+    ("Right Thigh", ["RightLeg", "RightUpLeg", "RightThigh"], ["thigh_r"]),
+    ("Right Calf", ["RightShin", "RightLeg", "RightLowerLeg"], ["calf_r"]),
+    ("Right Foot", ["RightFoot"], ["foot_r"]),
+    ("Right Toe", ["RightToeBase", "RightToe", "RightBall"], ["ball_r"]),
+]
+
+
+def metahuman_build_mapping(source_arm: bpy.types.Object,
+                            target_arm: bpy.types.Object) -> list[tuple[str, str]]:
+    """Build explicit Kimodo SOMA → MetaHuman bone pairs from bones that exist.
+
+    The target is matched by exact MetaHuman bone name. Source aliases are
+    resolved in priority order, and a source/target bone is used at most once.
+    Missing optional bones are simply omitted.
+    """
+    if not source_arm or source_arm.type != "ARMATURE":
+        return []
+    if not target_arm or target_arm.type != "ARMATURE":
+        return []
+
+    source_names = set(source_arm.data.bones.keys())
+    target_names = set(target_arm.data.bones.keys())
+    used_sources = set()
+    used_targets = set()
+    result = []
+
+    for _label, source_candidates, target_candidates in _METAHUMAN_BONE_RULES:
+        src_name = next(
+            (name for name in source_candidates
+             if name in source_names and name not in used_sources),
+            None,
+        )
+        tgt_name = next(
+            (name for name in target_candidates
+             if name in target_names and name not in used_targets),
+            None,
+        )
+        if src_name and tgt_name:
+            result.append((src_name, tgt_name))
+            used_sources.add(src_name)
+            used_targets.add(tgt_name)
+
+    return result
+
+
 # ---------------------------------------------------------------------------
 # Constraint setup
 # ---------------------------------------------------------------------------
