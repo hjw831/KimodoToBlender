@@ -37,7 +37,7 @@ class WSLCommandTests(unittest.TestCase):
     @patch("wsl_support.subprocess.run")
     def test_path_translation(self, run):
         run.return_value = subprocess.CompletedProcess([], 0, "/mnt/c/addon/bridge.py\n", "")
-        self.assertEqual(wsl_path(r"C:\\addon\\bridge.py", "Ubuntu-22.04"), "/mnt/c/addon/bridge.py")
+        self.assertEqual(wsl_path(r"C:\addon\bridge.py", "Ubuntu-22.04"), "/mnt/c/addon/bridge.py")
         self.assertEqual(run.call_args.args[0][0:4], [
             "wsl.exe", "-d", "Ubuntu-22.04", "--exec"
         ])
