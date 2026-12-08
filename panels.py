@@ -790,8 +790,11 @@ class KIMODO_PT_Retarget(KIMODO_PanelBase, Panel):
 
         if s.source_armature and s.target_armature:
             # Auto-match button
-            layout.operator("kimodo.auto_map_bones",
-                            text="Auto-Match Bones", icon='SHADERFX')
+            row = layout.row(align=True)
+            row.operator("kimodo.auto_map_bones",
+                         text="Auto-Match", icon='SHADERFX')
+            row.operator("kimodo.metahuman_map_bones",
+                         text="MetaHuman Match", icon='ARMATURE_DATA')
 
         row = layout.row()
         row.template_list(
