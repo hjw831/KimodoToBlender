@@ -2396,6 +2396,7 @@ _classes = [
     KIMODO_OT_ImportBVHAtFrame,
     KIMODO_OT_PickLatestKimodoArmature,
     KIMODO_OT_AutoMapBones,
+    KIMODO_OT_MetaHumanMapBones,
     KIMODO_OT_AddBoneMapping,
     KIMODO_OT_RemoveBoneMapping,
     KIMODO_OT_ApplyRetargeting,
