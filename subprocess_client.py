@@ -27,6 +27,7 @@ import threading
 import time
 
 from .bridge_config import build_external_environment
+from . import wsl_support
 
 
 # ---------------------------------------------------------------------------
@@ -40,6 +41,7 @@ _status = "Not started"
 _ready  = False
 _busy   = False              # a request is in flight on the pipe
 _cancel_requested = False
+_active_wsl_options: dict = {}
 
 # Prevent a console window from flashing up for the subprocess on Windows
 # (Blender is a GUI process; child console apps get their own window
@@ -99,7 +101,7 @@ def start(
     Must be called from a background thread — model loading takes 1-3 min.
     Returns (success, status_message).
     """
-    global _proc, _stdout_queue, _status, _ready, _busy, _cancel_requested
+    global _proc, _stdout_queue, _status, _ready, _busy, _cancel_requested, _active_wsl_options
 
     with _lock:
         if _proc is not None and _proc.poll() is None:
@@ -109,18 +111,32 @@ def start(
         if not os.path.isfile(bridge):
             return False, f"bridge_server.py not found at: {bridge}"
 
-        python = _resolve_python(python_exe)
+        options = bridge_options or {}
+        _active_wsl_options = dict(options)
+        use_wsl = bool(options.get("use_wsl", False))
+        distro = str(options.get("wsl_distribution", "Ubuntu-22.04") or "Ubuntu-22.04")
+        if use_wsl:
+            python = (python_exe or "").strip()
+            if not python.startswith("/"):
+                return False, "WSL Python must be an absolute Linux path"
+            try:
+                bridge = wsl_support.to_wsl_path(bridge, distro)
+            except Exception as exc:
+                return False, f"Cannot map add-on path into WSL: {exc}"
+        else:
+            python = _resolve_python(python_exe)
 
         # A moved/renamed venv leaves an absolute path baked into
         # llm2vec_wrapper.py pointing at the old location; generation then
         # fails with a HuggingFace "Repo id must be in the form…" error.
         # Repair it in place so a relocated Kimodo venv just works.
-        try:
-            from . import setup_operator as _so
-            if _so.is_kimodo_venv(python):
-                _so.heal_wrapper_path(python)
-        except Exception:
-            pass
+        if not use_wsl:
+            try:
+                from . import setup_operator as _so
+                if _so.is_kimodo_venv(python):
+                    _so.heal_wrapper_path(python)
+            except Exception:
+                pass
 
         _ready  = False
         _busy   = False
@@ -128,13 +144,13 @@ def start(
         _status = "Launching…"
 
         try:
-            options = bridge_options or {}
-            cmd = [python, bridge, "--model", model_name]
+            args = [python, bridge, "--model", model_name]
             device = str(options.get("compute_device", "") or "").strip()
             if device:
-                cmd.extend(["--device", device])
+                args.extend(["--device", device])
             if use_offload:
-                cmd.append("--offload")
+                args.append("--offload")
+            cmd = wsl_support.build_wsl_command(distro, args, _bridge_env(python, options)) if use_wsl else args
             _proc = subprocess.Popen(
                 cmd,
                 stdin=subprocess.PIPE,
@@ -144,7 +160,7 @@ def start(
                 encoding="utf-8",
                 errors="replace",
                 bufsize=1,      # line-buffered
-                env=_bridge_env(python, options),
+                env=None if use_wsl else _bridge_env(python, options),
                 **_NO_WINDOW,
             )
         except FileNotFoundError:
@@ -277,6 +293,8 @@ def _drain_until_done() -> None:
             path = msg.get("path", "")
             if path:
                 try:
+                    if _active_wsl_options.get("use_wsl"):
+                        path = wsl_support.to_windows_path(path, _active_wsl_options.get("wsl_distribution", "Ubuntu-22.04"))
                     os.unlink(path)
                 except OSError:
                     pass
@@ -314,6 +332,11 @@ def _recv_until_done(progress_callback) -> "tuple[bool, str]":
             with _lock:
                 _busy = False
             path = msg.get("path", "")
+            if path and _active_wsl_options.get("use_wsl"):
+                try:
+                    path = wsl_support.to_windows_path(path, _active_wsl_options.get("wsl_distribution", "Ubuntu-22.04"))
+                except Exception as exc:
+                    return False, f"Cannot map generated output path from WSL: {exc}"
             if not path or not os.path.isfile(path):
                 return False, f"Output file not found: {path}"
             return True, path
@@ -363,6 +386,12 @@ def generate_motion(
     if not is_running():
         return False, "Kimodo is not running — click 'Start Kimodo' first."
 
+    if output_dir and _active_wsl_options.get("use_wsl"):
+        try:
+            output_dir = wsl_support.to_wsl_path(output_dir, _active_wsl_options.get("wsl_distribution", "Ubuntu-22.04"))
+        except Exception as exc:
+            return False, f"Cannot map output directory into WSL: {exc}"
+
     req = {
         "cmd": "generate",
         "prompt": prompt,
@@ -406,6 +435,12 @@ def generate_motion_multi(
     if not is_running():
         return False, "Kimodo is not running — click 'Start Kimodo' first."
 
+    if output_dir and _active_wsl_options.get("use_wsl"):
+        try:
+            output_dir = wsl_support.to_wsl_path(output_dir, _active_wsl_options.get("wsl_distribution", "Ubuntu-22.04"))
+        except Exception as exc:
+            return False, f"Cannot map output directory into WSL: {exc}"
+
     req = {
         "cmd": "generate_multi",
         "prompts": prompts,
@@ -440,7 +475,10 @@ def _bridge_env(python_exe: str, options: "dict | None" = None) -> dict:
     internet (load_model calls snapshot_download unconditionally; the weights
     were pre-downloaded into the HF cache by the installer).
     """
-    env = build_external_environment(os.environ, options or {})
+    options = options or {}
+    if options.get("use_wsl"):
+        return wsl_support.build_wsl_environment(options)
+    env = build_external_environment(os.environ, options)
     try:
         from . import setup_operator as _so
         is_kimodo = _so.is_kimodo_venv(python_exe)
@@ -472,17 +510,23 @@ def validate_environment(
     The probe deliberately does not load model weights.  It verifies imports,
     CUDA, cache placement and (when selected) text-encoder API reachability.
     """
-    python = _resolve_python(python_exe)
-    probe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "environment_probe.py")
     options = bridge_options or {}
-    cmd = [
-        python,
-        probe,
-        "--model",
-        model_name,
-        "--device",
-        str(options.get("compute_device", "cuda:0") or "cuda:0"),
-    ]
+    use_wsl = bool(options.get("use_wsl", False))
+    distro = str(options.get("wsl_distribution", "Ubuntu-22.04") or "Ubuntu-22.04")
+    python = (python_exe or "").strip() if use_wsl else _resolve_python(python_exe)
+    probe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "environment_probe.py")
+    args = [python, probe, "--model", model_name, "--device",
+            str(options.get("compute_device", "cuda:0") or "cuda:0")]
+    if use_wsl:
+        if not python.startswith("/"):
+            return False, {"ok": False, "errors": ["WSL Python must be an absolute Linux path"], "warnings": []}
+        try:
+            args[1] = wsl_support.to_wsl_path(probe, distro)
+            cmd = wsl_support.build_wsl_command(distro, args, _bridge_env(python, options))
+        except Exception as exc:
+            return False, {"ok": False, "errors": [str(exc)], "warnings": []}
+    else:
+        cmd = args
     try:
         completed = subprocess.run(
             cmd,
@@ -491,7 +535,7 @@ def validate_environment(
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
-            env=_bridge_env(python, options),
+            env=None if use_wsl else _bridge_env(python, options),
             **_NO_WINDOW,
         )
     except Exception as exc:
